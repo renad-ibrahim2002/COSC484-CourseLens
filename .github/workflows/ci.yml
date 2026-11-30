@@ -42,6 +42,8 @@ jobs:
     env:
       MONGODB_URI: mongodb://127.0.0.1:27017/courselens
       CI: 'true'
+      # Verification codes are printed and shown on screen instead of emailed (never in production).
+      MAIL_TRANSPORT: console
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

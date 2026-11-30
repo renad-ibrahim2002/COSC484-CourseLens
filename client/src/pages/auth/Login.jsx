@@ -7,18 +7,15 @@ import AuthTabs from './AuthTabs';
 import { Alert, Button, Checkbox, Field, Input } from '../../components/ui';
 import { post } from '../../api/client';
 import { useAuth } from '../../lib/auth';
-import { DevLink } from './CheckInbox';
 
 export default function Login() {
   const { setUser } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [error, setErrorMsg] = useState(null);
-  const [devLink, setDevLink] = useState(null);
   const {
     register,
     handleSubmit,
-    getValues,
     formState: { errors, isSubmitting },
   } = useForm({ defaultValues: { email: '', password: '', remember: false } });
 
@@ -27,17 +24,14 @@ export default function Login() {
     try {
       const d = await post('/auth/login', values);
       setUser(d.user);
-      const next = params.get('next');
-      navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/', { replace: true });
+      const raw = params.get('next');
+      const next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
+      // Unverified accounts can log in and browse; offer the code screen first so they can post.
+      if (!d.user.isVerified) navigate('/verify-email', { replace: true, state: { email: d.user.email, next } });
+      else navigate(next, { replace: true });
     } catch (e) {
-      setErrorMsg({ message: e.message, unverified: e.code === 'UNVERIFIED' });
+      setErrorMsg({ message: e.message });
     }
-  };
-
-  const resend = async () => {
-    const r = await post('/auth/resend-verification', { email: getValues('email') }).catch(() => ({}));
-    setDevLink(r.devLink || null);
-    setErrorMsg({ message: 'We sent a new verification link. Check your inbox.', ok: true });
   };
 
   return (
@@ -46,16 +40,10 @@ export default function Login() {
         <AuthTabs value="login" />
         <AuthHeading title="Welcome back" sub="Log in with your university email." />
         {error && (
-          <Alert tone={error.ok ? 'success' : 'danger'} icon={Flag}>
-            {error.message}{' '}
-            {error.unverified && (
-              <button type="button" onClick={resend} className="font-semibold underline">
-                Resend link
-              </button>
-            )}
+          <Alert tone="danger" icon={Flag}>
+            {error.message}
           </Alert>
         )}
-        <DevLink href={devLink} />
         <Field label="University email" id="email" error={errors.email?.message}>
           <Input
             id="email"

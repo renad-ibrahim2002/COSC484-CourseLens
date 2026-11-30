@@ -6,8 +6,7 @@ import { LoadingBlock } from './components/ui';
 import Home from './pages/Home';
 
 const Register = lazy(() => import('./pages/auth/Register'));
-const CheckInbox = lazy(() => import('./pages/auth/CheckInbox'));
-const VerifyEmail = lazy(() => import('./pages/auth/VerifyEmail'));
+const VerifyCode = lazy(() => import('./pages/auth/VerifyCode'));
 const Login = lazy(() => import('./pages/auth/Login'));
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
 const Universities = lazy(() => import('./pages/catalog/Universities'));
@@ -45,6 +44,8 @@ const Fallback = () => (
 );
 const guest = (el) => <GuestOnly>{el}</GuestOnly>;
 const auth = (el, roles) => <RequireAuth roles={roles}>{el}</RequireAuth>;
+// Posting pages also need a verified email.
+const poster = (el) => <RequireAuth verified>{el}</RequireAuth>;
 const MOD = ['moderator', 'admin'];
 const ADMIN = ['admin'];
 
@@ -54,8 +55,9 @@ export default function App() {
       <Routes>
         {/* Account access screens use their own two-column layout. */}
         <Route path="/register" element={guest(<Register />)} />
-        <Route path="/verify-email" element={<CheckInbox />} />
-        <Route path="/verify/:token" element={<VerifyEmail />} />
+        <Route path="/verify-email" element={<VerifyCode />} />
+        {/* Old emailed links: verification now uses a 6-digit code. */}
+        <Route path="/verify/:token" element={<Navigate to="/verify-email" replace />} />
         <Route path="/login" element={guest(<Login />)} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
@@ -72,11 +74,11 @@ export default function App() {
             <Route path="combos" element={<Combos />} />
           </Route>
           <Route path="courses/:id/resources" element={<ResourcesPage scoped />} />
-          <Route path="courses/:id/review" element={auth(<WriteReview />)} />
+          <Route path="courses/:id/review" element={poster(<WriteReview />)} />
           <Route path="reviews/:reviewId/edit" element={auth(<WriteReview />)} />
-          <Route path="courses/:id/rate" element={auth(<RateMidterm />)} />
+          <Route path="courses/:id/rate" element={poster(<RateMidterm />)} />
           <Route path="resources" element={<ResourcesPage />} />
-          <Route path="resources/upload" element={auth(<UploadResource />)} />
+          <Route path="resources/upload" element={poster(<UploadResource />)} />
           <Route path="resources/:id" element={<ResourceDetail />} />
           <Route path="resources/:id/edit" element={auth(<UploadResource />)} />
 

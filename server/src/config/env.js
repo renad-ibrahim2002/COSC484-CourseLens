@@ -31,8 +31,20 @@ const env = {
   rememberMeTtl: process.env.REMEMBER_ME_TTL || '30d',
   uploadDir: process.env.UPLOAD_DIR || require('path').join(__dirname, '..', '..', 'uploads'),
   maxUploadBytes: 10 * 1024 * 1024,
+  appName: process.env.APP_NAME || 'CourseLens',
+  // Email: MAIL_TRANSPORT = smtp | resend | console | memory. When unset, SMTP is used if
+  // SMTP_USER and SMTP_PASS are set, otherwise Resend if RESEND_API_KEY is set, otherwise none.
+  mailTransport: (process.env.MAIL_TRANSPORT || '').trim().toLowerCase(),
+  smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
+  smtpPort: Number(process.env.SMTP_PORT || 465),
+  smtpUser: (process.env.SMTP_USER || '').trim(),
+  // Gmail shows app passwords in groups of four; the spaces are not part of the password.
+  smtpPass: (process.env.SMTP_PASS || '').replace(/\s+/g, ''),
+  mailFrom: process.env.MAIL_FROM || process.env.EMAIL_FROM || '',
   resendApiKey: process.env.RESEND_API_KEY || '',
-  emailFrom: process.env.EMAIL_FROM || 'CourseLens <no-reply@courselens.app>',
+  // Local development only: new accounts are verified without an email. Ignored in production.
+  skipEmailVerification: !isProd && process.env.SKIP_EMAIL_VERIFICATION === 'true',
+  verificationHourlyLimit: Number(process.env.VERIFICATION_HOURLY_LIMIT || 5),
   // 'gridfs' or 'local'; defaults to GridFS in production and the local disk in development.
   storage: process.env.STORAGE || '',
   // Seed the demo catalog on start-up, but only if the database has no universities yet.

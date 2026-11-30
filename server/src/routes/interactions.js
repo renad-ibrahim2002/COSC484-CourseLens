@@ -3,7 +3,7 @@ const { z } = require('zod');
 const { Vote, Bookmark, Review, Resource, Course, MidtermRating, Report, Counter } = require('../models');
 const { REPORT_REASONS } = require('../models/Report');
 const { validate } = require('../middleware/validate');
-const { requireAuth, isOwner } = require('../middleware/auth');
+const { requireAuth, requireVerified, isOwner } = require('../middleware/auth');
 const { postLimiter } = require('../middleware/rateLimits');
 const { asyncHandler, notFound, HttpError } = require('../utils/http');
 
@@ -20,7 +20,7 @@ async function loadTarget(type, id) {
 // FR-10: mark helpful (toggle). One vote per user per item, enforced by a unique index.
 router.post(
   '/votes',
-  requireAuth,
+  requireVerified,
   validate(z.object({ targetType: z.enum(['review', 'resource']), targetId: objectId })),
   asyncHandler(async (req, res) => {
     const { targetType, targetId } = req.body;
@@ -68,7 +68,7 @@ router.post(
 // UC-10: report a review, mid-term comment or resource
 router.post(
   '/reports',
-  requireAuth,
+  requireVerified,
   postLimiter,
   validate(
     z.object({

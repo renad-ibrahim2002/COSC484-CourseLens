@@ -6,6 +6,7 @@ import { Check, Lock } from 'lucide-react';
 import { del, get, patch, post } from '../../api/client';
 import { Button, Card, Field, Input, Modal, PageTitle, Select } from '../../components/ui';
 import ProfileLayout from './ProfileLayout';
+import ChangeEmailModal from './ChangeEmailModal';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/Toast';
 
@@ -32,6 +33,7 @@ export default function Settings() {
     if (majors.data) profile.reset({ name: profile.getValues('name'), majorId: user.majorId || '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [majors.data]);
+  const [emailOpen, setEmailOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePw, setDeletePw] = useState('');
   const [deleteErr, setDeleteErr] = useState('');
@@ -87,8 +89,19 @@ export default function Settings() {
           </Field>
           <Field label="University email" id="s-email">
             <Locked id="s-email" value={user.email} />
-            <span className="flex items-center gap-1 text-[13px] font-medium text-success-ink">
-              <Check className="size-3.5" strokeWidth={3} aria-hidden /> Verified
+            <span className="flex items-center justify-between gap-2 text-[13px]">
+              {user.isVerified ? (
+                <span className="flex items-center gap-1 font-medium text-success-ink">
+                  <Check className="size-3.5" strokeWidth={3} aria-hidden /> Verified
+                </span>
+              ) : (
+                <span className="font-medium text-warn-ink">Not verified yet</span>
+              )}
+              {user.isVerified && (
+                <button type="button" onClick={() => setEmailOpen(true)} className="font-semibold text-brand hover:underline">
+                  Change email
+                </button>
+              )}
             </span>
           </Field>
           <Field label="University" id="s-uni" hint="Set from your email domain.">
@@ -161,6 +174,14 @@ export default function Settings() {
           Delete account
         </Button>
       </div>
+      <ChangeEmailModal
+        open={emailOpen}
+        onClose={() => setEmailOpen(false)}
+        onChanged={(u) => {
+          setUser(u);
+          toast(`Your email is now ${u.email}.`);
+        }}
+      />
       <Modal
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}

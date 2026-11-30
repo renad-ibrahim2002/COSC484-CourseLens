@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const { Resource, Course, Major, Vote, Bookmark } = require('../models');
 const { RESOURCE_TYPES } = require('../models/Resource');
 const { validate } = require('../middleware/validate');
-const { requireAuth, isOwner } = require('../middleware/auth');
+const { requireAuth, requireVerified, isOwner } = require('../middleware/auth');
 const { postLimiter } = require('../middleware/rateLimits');
 const { upload, checkFile } = require('../middleware/upload');
 const { asyncHandler, notFound, HttpError, forbidden } = require('../utils/http');
@@ -156,7 +156,7 @@ const createBody = z.object({
 // UC-08 / FR-08: upload a resource (file or text tip)
 router.post(
   '/',
-  requireAuth,
+  requireVerified,
   postLimiter,
   upload.single('file'),
   checkFile,

@@ -5,11 +5,14 @@ const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const env = require('../config/env');
 const { User, University, Major, Token } = require('../models');
+const { withTransaction } = require('../db');
 const { validate } = require('../middleware/validate');
 const { optionalAuth, ACCESS_COOKIE, REFRESH_COOKIE } = require('../middleware/auth');
-const { loginLimiter, registerLimiter, emailLimiter } = require('../middleware/rateLimits');
+const { loginLimiter, registerLimiter, emailLimiter, verifyLimiter } = require('../middleware/rateLimits');
 const { HttpError, asyncHandler } = require('../utils/http');
-const { sendVerificationEmail, sendResetEmail, isConfigured: emailConfigured } = require('../services/email');
+const { sendQueued, sendResetEmail } = require('../services/email');
+const mailer = require('../services/mailer');
+const { issueCode, checkCode, sendAllowance, logEvent, RESEND_COOLDOWN_MS } = require('../services/verification');
 
 const router = express.Router();
 
@@ -41,9 +44,19 @@ async function consumeToken(raw, type) {
   return token;
 }
 
-/** In local development without an email provider the link is returned so the flow can be tested. */
-const devLink = (link) => (!env.isProd && !emailConfigured() ? { devLink: link } : {});
+/** Local development with MAIL_TRANSPORT=console: the reset link or code is returned so the flow can be tested. */
+const devLink = (link) => (mailer.exposesCodes() ? { devLink: link } : {});
+const devCode = (code) => (mailer.exposesCodes() ? { devCode: code } : {});
+const code6 = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, 'Enter the 6-digit code');
 
+function emailDisabledError() {
+  const err = new HttpError(503, 'Sign-up is unavailable because email is not configured on the server.');
+  err.extra = { code: 'EMAIL_DISABLED' };
+  return err;
+}
 const cookieBase = () => ({ httpOnly: true, secure: env.isProd, sameSite: 'lax' });
 
 function setSessionCookies(res, user, remember) {
@@ -117,20 +130,54 @@ router.post(
         { path: 'email', message: 'An account with this email already exists' },
       ]);
     }
-    const passwordHash = await bcrypt.hash(req.body.password, BCRYPT_ROUNDS);
-    if (user) {
-      Object.assign(user, { name, passwordHash, universityId: university._id, majorId: major._id });
-      await user.save();
-    } else {
-      user = await User.create({ name, email: req.body.email, passwordHash, universityId: university._id, majorId: major._id });
+    const skip = env.skipEmailVerification;
+    if (!skip && !mailer.isEnabled()) throw emailDisabledError();
+    // Re-registering an unverified email replaces the earlier details; still limited to one code a minute.
+    if (user && !skip) {
+      const allowance = await sendAllowance(user.email, 'signup');
+      if (!allowance.ok) {
+        const err = new HttpError(429, `Please wait ${allowance.retryAfter} seconds before requesting another code.`);
+        err.extra = { code: 'RESEND_TOO_SOON', retryAfter: allowance.retryAfter };
+        throw err;
+      }
     }
-    const raw = await issueToken(user._id, 'verify', 24 * 60 * 60 * 1000);
-    const link = `${env.clientUrl}/verify/${raw}`;
-    await sendVerificationEmail(user, link);
-    res.status(201).json({ email: user.email, ...devLink(link) });
+    const passwordHash = await bcrypt.hash(req.body.password, BCRYPT_ROUNDS);
+    const fields = { name, passwordHash, universityId: university._id, majorId: major._id, isVerified: skip };
+
+    // The account (or its update), the code and the queued email are written in one transaction.
+    // (The callback may be retried on a transient error, so it creates its own user document.)
+    const existing = user;
+    const result = await withTransaction(async (session) => {
+      const opts = session ? { session } : {};
+      let account;
+      if (existing) {
+        account = await User.findOneAndUpdate({ _id: existing._id }, { $set: fields }, { new: true, ...opts });
+      } else {
+        [account] = await User.create([{ email: req.body.email, ...fields }], opts);
+      }
+      const issued = skip ? null : await issueCode({ userId: account._id, email: account.email, purpose: 'signup' }, session);
+      return { account, issued };
+    });
+    user = result.account;
+
+    if (skip) {
+      // SKIP_EMAIL_VERIFICATION=true (development only): verified straight away and signed in.
+      const fresh = await User.findById(user._id).select('+tokenVersion');
+      setSessionCookies(res, fresh, false);
+      return res.status(201).json({ email: user.email, verificationRequired: false, ...(await sessionPayload(fresh)) });
+    }
+    await sendQueued(result.issued.outboxId);
+    logEvent('verification_sent', { userId: user._id, email: user.email });
+    return res.status(201).json({
+      email: user.email,
+      verificationRequired: true,
+      resendAfter: RESEND_COOLDOWN_MS / 1000,
+      ...devCode(result.issued.code),
+    });
   }),
 );
 
+// Always the same response, so the endpoint does not reveal which emails are registered or verified.
 router.post(
   '/resend-verification',
   emailLimiter,
@@ -138,25 +185,30 @@ router.post(
   asyncHandler(async (req, res) => {
     const user = await User.findOne({ email: req.body.email });
     let extra = {};
-    if (user && !user.isVerified) {
-      const raw = await issueToken(user._id, 'verify', 24 * 60 * 60 * 1000);
-      const link = `${env.clientUrl}/verify/${raw}`;
-      await sendVerificationEmail(user, link);
-      extra = devLink(link);
+    if (user && !user.isVerified && mailer.isEnabled()) {
+      const allowance = await sendAllowance(user.email, 'signup');
+      if (allowance.ok) {
+        const result = await withTransaction((session) => issueCode({ userId: user._id, email: user.email }, session));
+        await sendQueued(result.outboxId);
+        logEvent('verification_resent', { userId: user._id, email: user.email });
+        extra = devCode(result.code);
+      } else {
+        logEvent('verification_resend_limited', { userId: user._id, email: user.email, reason: `retry_after_${allowance.retryAfter}s` });
+      }
     }
-    // Same response either way so the endpoint does not reveal which emails are registered.
-    res.json({ ok: true, ...extra });
+    res.json({ ok: true, message: 'If this email needs verifying, we sent a new code.', resendAfter: RESEND_COOLDOWN_MS / 1000, ...extra });
   }),
 );
 
 router.post(
-  '/verify',
-  validate(z.object({ token: z.string().min(10).max(200) })),
+  '/verify-email',
+  verifyLimiter,
+  validate(z.object({ email, code: code6 })),
   asyncHandler(async (req, res) => {
-    const token = await consumeToken(req.body.token, 'verify');
-    if (!token) throw new HttpError(400, 'This verification link is invalid or has expired. Request a new one.');
-    const user = await User.findByIdAndUpdate(token.userId, { isVerified: true }, { new: true }).select('+tokenVersion');
+    await checkCode({ email: req.body.email, purpose: 'signup' }, req.body.code);
+    const user = await User.findOneAndUpdate({ email: req.body.email }, { isVerified: true }, { new: true }).select('+tokenVersion');
     if (!user) throw new HttpError(400, 'Account not found');
+    logEvent('email_verified', { userId: user._id, email: user.email });
     setSessionCookies(res, user, false);
     res.json(await sessionPayload(user));
   }),
@@ -188,11 +240,7 @@ router.post(
       }
       throw new HttpError(401, 'Incorrect email or password.');
     }
-    if (!user.isVerified) {
-      const err = new HttpError(403, 'Verify your email before logging in. We can send a new link.');
-      err.extra = { code: 'UNVERIFIED' };
-      throw err;
-    }
+    // Unverified accounts may log in; posting stays blocked until the email is verified (requireVerified).
     user.failedLogins = 0;
     user.lockUntil = undefined;
     await user.save();
@@ -214,7 +262,7 @@ router.post(
       throw new HttpError(401, 'Session expired');
     }
     const user = await User.findById(payload.sub).select('+tokenVersion');
-    if (!user || !user.isVerified || (user.tokenVersion || 0) !== payload.v) {
+    if (!user || (user.tokenVersion || 0) !== payload.v) {
       clearSessionCookies(res);
       throw new HttpError(401, 'Session expired');
     }
@@ -240,7 +288,7 @@ router.get(
       try {
         const payload = jwt.verify(raw, env.jwtRefreshSecret);
         const user = await User.findById(payload.sub).select('+tokenVersion');
-        if (user && user.isVerified && (user.tokenVersion || 0) === payload.v) {
+        if (user && (user.tokenVersion || 0) === payload.v) {
           setSessionCookies(res, user, payload.r);
           return res.json(await sessionPayload(user));
         }

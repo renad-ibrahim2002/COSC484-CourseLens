@@ -5,7 +5,20 @@ import AuthLayout, { AuthHeading } from './AuthLayout';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
 import { post } from '../../api/client';
 import { useToast } from '../../components/Toast';
-import { DevLink } from './CheckInbox';
+
+/** Development only (MAIL_TRANSPORT=console): the API returns the reset link so the flow works without email. */
+function DevLink({ href }) {
+  if (!href) return null;
+  const path = href.replace(/^https?:\/\/[^/]+/, '');
+  return (
+    <p className="rounded-lg border border-dashed border-field bg-white px-3 py-2 text-xs text-muted">
+      Development mode (emails are printed in the API terminal):{' '}
+      <Link to={path} className="font-semibold text-brand underline">
+        open the link
+      </Link>
+    </p>
+  );
+}
 
 export default function ResetPassword() {
   const { token } = useParams();

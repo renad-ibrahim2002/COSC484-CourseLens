@@ -1,5 +1,5 @@
 const { app, request, startDb, stopDb, clearDb, fixtures, loginAs, PASSWORD, M } = require('../helpers');
-const { outbox } = require('../../src/services/email');
+const { sentMail } = require('../../src/services/mailer');
 
 let fx;
 beforeAll(startDb);
@@ -7,10 +7,10 @@ afterAll(stopDb);
 beforeEach(async () => {
   await clearDb();
   fx = await fixtures();
-  outbox.length = 0;
+  sentMail.length = 0;
 });
 
-const linkToken = () => outbox.at(-1).text.match(/\/(verify|reset-password)\/([a-f0-9]+)/)[2];
+const linkToken = () => sentMail.at(-1).text.match(/\/reset-password\/([a-f0-9]+)/)[1];
 
 describe('registration and email verification (UC-01, FR-01)', () => {
   test('detects the university from the email domain', async () => {
@@ -52,7 +52,7 @@ describe('registration and email verification (UC-01, FR-01)', () => {
     ).toBe(400);
   });
 
-  test('account only works after the email link is opened', async () => {
+  test('new accounts start unverified, with a bcrypt password hash, until the emailed code is entered', async () => {
     const reg = await request(app)
       .post('/api/auth/register')
       .send({ name: 'Sara Ali', email: 'Sara@AUBH.edu.bh', majorId: String(fx.cs._id), password: 'Password1', agree: true });
@@ -63,18 +63,12 @@ describe('registration and email verification (UC-01, FR-01)', () => {
     expect(user.isVerified).toBe(false);
     expect(user.passwordHash).toMatch(/^\$2[aby]\$/); // bcrypt, never plain text
 
-    const early = await request(app).post('/api/auth/login').send({ email: 'sara@aubh.edu.bh', password: 'Password1' });
-    expect(early.status).toBe(403);
-    expect(early.body.code).toBe('UNVERIFIED');
-
+    const code = sentMail.at(-1).text.match(/\b(\d{6})\b/)[1];
     const agent = request.agent(app);
-    const verified = await agent.post('/api/auth/verify').send({ token: linkToken() });
+    const verified = await agent.post('/api/auth/verify-email').send({ email: 'sara@aubh.edu.bh', code });
     expect(verified.status).toBe(200);
     expect(verified.body.user.university.shortName).toBe('AUBH');
     expect((await agent.get('/api/auth/me')).body.user.email).toBe('sara@aubh.edu.bh');
-
-    // The link is single use.
-    expect((await request(app).post('/api/auth/verify').send({ token: linkToken() })).status).toBe(400);
   });
 
   test('does not allow registering an email that already has a verified account', async () => {
@@ -142,6 +136,6 @@ describe('password reset', () => {
   test('answers the same for unknown emails', async () => {
     const res = await request(app).post('/api/auth/forgot-password').send({ email: 'nobody@aubh.edu.bh' });
     expect(res.status).toBe(200);
-    expect(outbox).toHaveLength(0);
+    expect(sentMail).toHaveLength(0);
   });
 });

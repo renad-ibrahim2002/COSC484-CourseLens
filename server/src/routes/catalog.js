@@ -4,7 +4,7 @@ const { University, Major, Course, Review, MidtermRating, CourseSuggestion, Univ
 const { combosFor } = require('../services/ratings');
 const { termOf } = require('../utils/semesters');
 const { validate } = require('../middleware/validate');
-const { requireAuth } = require('../middleware/auth');
+const { requireVerified } = require('../middleware/auth');
 const { postLimiter } = require('../middleware/rateLimits');
 const { asyncHandler, notFound, HttpError } = require('../utils/http');
 const { courseOut } = require('../services/serializers');
@@ -74,7 +74,7 @@ router.get(
 
 router.post(
   '/universities/:id/notify',
-  requireAuth,
+  requireVerified,
   asyncHandler(async (req, res) => {
     const u = await University.findByIdAndUpdate(req.params.id, { $addToSet: { notifyUserIds: req.user._id } });
     if (!u) throw notFound('University');
@@ -84,7 +84,7 @@ router.post(
 
 router.post(
   '/suggestions/university',
-  requireAuth,
+  requireVerified,
   postLimiter,
   validate(z.object({ name: z.string().trim().min(3, 'Enter the university name').max(120) })),
   asyncHandler(async (req, res) => {
@@ -244,7 +244,7 @@ router.get(
 // Students suggest a missing course (FR-12 approval flow)
 router.post(
   '/suggestions/course',
-  requireAuth,
+  requireVerified,
   postLimiter,
   validate(
     z.object({

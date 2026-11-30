@@ -3,7 +3,7 @@ const { z } = require('zod');
 const mongoose = require('mongoose');
 const { Course, University, Major, Review, MidtermRating, Resource, Bookmark, Vote } = require('../models');
 const { validate } = require('../middleware/validate');
-const { requireAuth, isOwner } = require('../middleware/auth');
+const { requireAuth, requireVerified, isOwner } = require('../middleware/auth');
 const { postLimiter } = require('../middleware/rateLimits');
 const { asyncHandler, notFound, HttpError, forbidden } = require('../utils/http');
 const { reviewOut, resourceOut, courseOut } = require('../services/serializers');
@@ -202,7 +202,7 @@ function assertSameUniversity(user, course) {
 // UC-05 / FR-05 / FR-07: post an end-of-course review
 router.post(
   '/:id/reviews',
-  requireAuth,
+  requireVerified,
   postLimiter,
   validate(reviewBody),
   asyncHandler(async (req, res) => {
@@ -295,7 +295,7 @@ const midtermBody = z.object({
 // UC-06 / FR-06: rate the mid-term or final
 router.post(
   '/:id/midterms',
-  requireAuth,
+  requireVerified,
   postLimiter,
   validate(midtermBody),
   asyncHandler(async (req, res) => {

@@ -2,8 +2,11 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { LoadingBlock } from './ui';
 
-/** Sends guests to log in (and back afterwards); checks roles for moderator/admin pages. */
-export function RequireAuth({ children, roles }) {
+/**
+ * Sends guests to log in (and back afterwards); checks roles for moderator/admin pages.
+ * With `verified`, signed-in users who have not verified their email go to the code screen first.
+ */
+export function RequireAuth({ children, roles, verified }) {
   const { user, loading } = useAuth();
   const loc = useLocation();
   if (loading)
@@ -13,6 +16,9 @@ export function RequireAuth({ children, roles }) {
       </div>
     );
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  if ((verified || roles) && !user.isVerified) {
+    return <Navigate to="/verify-email" replace state={{ email: user.email, next: loc.pathname + loc.search }} />;
+  }
   if (roles && !roles.includes(user.role)) {
     return (
       <div className="container-page py-16 text-center">

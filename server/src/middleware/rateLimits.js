@@ -17,5 +17,7 @@ module.exports = {
   loginLimiter: make(15 * 60 * 1000, 20, 'Too many log-in attempts. Try again in 15 minutes.'),
   registerLimiter: make(60 * 60 * 1000, 10, 'Too many sign-ups from this network. Try again later.'),
   emailLimiter: make(60 * 60 * 1000, 8, 'Too many emails requested. Try again later.'),
+  // Code checks per network; each code also allows only 5 attempts.
+  verifyLimiter: make(15 * 60 * 1000, 30, 'Too many verification attempts. Try again in 15 minutes.'),
   postLimiter: make(60 * 60 * 1000, 30, 'You are posting too quickly. Try again later.'),
 };

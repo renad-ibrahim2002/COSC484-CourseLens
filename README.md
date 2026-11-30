@@ -49,7 +49,7 @@ npm run dev:web     # http://localhost:5173
 
 Open http://localhost:5173.
 
-**No email or file-storage accounts are needed for local development.** Without `RESEND_API_KEY` the API prints emails to its console and the "Check your inbox" page shows a development link to open the verification email. Without `CLOUDINARY_URL` uploaded files are stored in `server/uploads/` (development) or MongoDB GridFS (production) and served through short-lived signed links.
+**No email or file-storage accounts are needed for local development.** `server/.env.example` sets `MAIL_TRANSPORT=console`, so the API prints emails in its terminal and the "Check your email" screen shows the 6-digit code. To send real email locally, set `SMTP_USER` and `SMTP_PASS` (a Gmail app password) and clear `MAIL_TRANSPORT`. Without `CLOUDINARY_URL` uploaded files are stored in `server/uploads/` (development) or MongoDB GridFS (production) and served through short-lived signed links.
 
 ## Demo accounts
 
@@ -62,7 +62,7 @@ All seeded accounts use the password **`CourseLens1`**.
 | `admin@aubh.edu.bh` | Admin | Catalog, course suggestions, users & roles, statistics & audit log |
 | `s001@aubh.edu.bh` … `s080@aubh.edu.bh` | Students | Extra reviewers used by the seed data |
 
-Sign up with any new `@aubh.edu.bh` address to try the registration and verification flow.
+Sign up with any new `@aubh.edu.bh` address to try the registration and verification-code flow.
 
 ## Seeded catalog
 
@@ -86,7 +86,7 @@ The demo accounts, reviews, mid-semester ratings and resources belong to AUBH. T
 | Database | MongoDB + Mongoose | Reviews with nested ratings and recommendation lists fit documents; text and compound indexes for search |
 | Auth | JWT in httpOnly cookies, bcrypt | Stateless API (scales horizontally), passwords never stored in plain text |
 | Validation & security | Zod, express-mongo-sanitize, Helmet, CORS, express-rate-limit | Input validation, NoSQL-injection protection, secure headers, brute-force protection |
-| Files / email | Cloudinary (optional), Resend (optional) | Private file storage with signed URLs; transactional email |
+| Files / email | Cloudinary (optional); nodemailer (Gmail SMTP) or Resend | Private file storage with signed URLs; verification codes and reset emails through a retrying outbox |
 | Testing | Jest, Supertest, mongodb-memory-server, Vitest, React Testing Library, Playwright, axe-core | Unit, integration, end-to-end and accessibility tests |
 | DevOps | GitHub Actions, Vercel (client), Render (API), MongoDB Atlas | CI on every pull request, automatic deploys |
 
@@ -104,7 +104,7 @@ Three-tier client–server architecture. The browser only talks to the REST API;
       │                Zod validation → sanitisation → rate limits
       ├──► MongoDB (Mongoose models, indexes, denormalised rating summaries)
       ├──► File storage (Cloudinary private assets, or local disk) via signed, expiring URLs
-      └──► Email (Resend, or console in development)
+      └──► Email outbox ──► Gmail SMTP or Resend (console in development)
 ```
 
 Key design decisions:
@@ -117,7 +117,7 @@ Key design decisions:
 
 ### Data model (MongoDB collections)
 
-`users`, `universities`, `majors`, `courses` (with `ratingSummary`), `reviews`, `midtermratings`, `resources`, `votes`, `bookmarks`, `reports`, `auditlogs`, `coursesuggestions`, `universitysuggestions`, `tokens` (hashed verification/reset tokens with a TTL index), `counters`.
+`users`, `universities`, `majors`, `courses` (with `ratingSummary`), `reviews`, `midtermratings`, `resources`, `votes`, `bookmarks`, `reports`, `auditlogs`, `coursesuggestions`, `universitysuggestions`, `tokens` (hashed password-reset tokens with a TTL index), `emailverifications` (keyed hashes of 6-digit codes: expiry, attempts, used/cancelled), `emailoutboxes` (queued emails: status, attempts, next retry, last error), `counters`.
 
 Important indexes: unique `users.email`; unique `{universityId, code}` on courses; unique `{userId, courseId, semester}` on reviews (one review per course per semester); unique `{userId, courseId, semester, section, assessment}` on mid-term ratings; unique `{userId, targetType, targetId}` on votes and bookmarks (one vote per user); text index on resource title/description/tags; compound `{courseId, type, semester}` on resources.
 
@@ -131,7 +131,7 @@ courselens/
 │   │   ├── components/         UI kit (ui.jsx), Header, ReviewCard, ResourceRow, PdfPreview, …
 │   │   ├── lib/                auth context, formatting, interactions (votes/bookmarks)
 │   │   ├── pages/              one folder per wireframe section
-│   │   │   ├── auth/           1.1–1.4 register, verify, log in, reset
+│   │   │   ├── auth/           1.1–1.4 register, enter code, log in, reset
 │   │   │   ├── catalog/        2.2–2.4 universities, majors, courses
 │   │   │   ├── course/         3.1–3.6 course tabs, write review, rate mid-term
 │   │   │   ├── resources/      4.1–4.3 library, detail, upload
@@ -158,7 +158,7 @@ courselens/
 
 | ID | Requirement (proposal §2.3) | Implemented in | Tested in |
 | --- | --- | --- | --- |
-| FR-01 | Register with a university email whose domain is in the catalog; activate only after email verification | `server/src/routes/auth.js` (`/register`, `/verify`, `/email-domain`), `client/src/pages/auth/Register.jsx`, `CheckInbox.jsx`, `VerifyEmail.jsx` | `tests/integration/auth.test.js`, `e2e/account.spec.js` |
+| FR-01 | Register with a university email whose domain is in the catalog; verify it with a 6-digit emailed code before posting | `server/src/routes/auth.js` (`/register`, `/verify-email`, `/resend-verification`, `/email-domain`), `services/verification.js`, `services/email.js`, `services/mailer.js`, `middleware/auth.js` (`requireVerified`), `client/src/pages/auth/Register.jsx`, `VerifyCode.jsx` | `tests/integration/auth.test.js`, `emailVerification.test.js`, `e2e/account.spec.js` |
 | FR-02 | Log in / log out; session ends after inactivity | `auth.js` (`/login`, `/refresh`, `/logout`, sliding refresh token, lockout after 5 failures), `Login.jsx` | `auth.test.js`, `e2e/account.spec.js` |
 | FR-03 | List universities → majors → courses | `routes/catalog.js`, `pages/catalog/*` | `e2e/browse.spec.js` |
 | FR-04 | Course averages per criterion, review count, distribution | `services/ratings.js` (`summarize`, `recalculateCourse`), `pages/course/Overview.jsx`, `Reviews.jsx` | `tests/unit/ratings.test.js`, `reviews.test.js` |
@@ -189,7 +189,7 @@ courselens/
 
 Mapped to the OWASP Top 10:
 
-- **Authentication (A07).** Verified university emails only; bcrypt hashes; JWT in `httpOnly`, `Secure` (production), `SameSite=Lax` cookies so JavaScript cannot read them; 15-minute access tokens with rotating refresh tokens; per-account lockout after 5 failed attempts plus IP rate limits on log-in, sign-up and email endpoints; verification and reset tokens are random, single-use, stored only as SHA-256 hashes and expire (24 h / 1 h); password reset and change sign out other sessions; forgot-password responses do not reveal whether an email exists.
+- **Authentication (A07).** Verified university emails only; bcrypt hashes; JWT in `httpOnly`, `Secure` (production), `SameSite=Lax` cookies so JavaScript cannot read them; 15-minute access tokens with rotating refresh tokens; per-account lockout after 5 failed attempts plus IP rate limits on log-in, sign-up and email endpoints; email verification uses 6-digit codes that expire after 15 minutes, allow 5 attempts, work once and are stored only as keyed HMAC-SHA256 hashes (a new code cancels the old one; at most one code a minute and 5 an hour per address); reset tokens are random, single-use, stored as SHA-256 hashes and expire after 1 hour; unverified accounts can log in and browse but every posting endpoint returns `403 EMAIL_NOT_VERIFIED`; a new email address must be verified before it replaces the old one; resend responses are identical for unknown, unverified and verified emails; password reset and change sign out other sessions; forgot-password responses do not reveal whether an email exists.
 - **Access control (A01).** `requireAuth`, `requireRole('moderator','admin')` and `requireRole('admin')` on every protected router; ownership checks for edit/delete; moderators limited to their own university (`canModerate`); students can only post for courses at their own university; admins cannot change their own role.
 - **Injection (A03).** Every body and query is validated with Zod (e.g. ratings are integers 1–5, semesters must be a real, non-future term); `$`/`.` keys are stripped from body, params and query; regex search input is escaped; React escapes all rendered text (no `dangerouslySetInnerHTML`); CSV export neutralises formula injection.
 - **File uploads.** Type detected from file content (magic bytes), not the name or MIME header; PDF, PNG, JPG, DOCX only; 10 MB limit; stored privately (Cloudinary `authenticated` assets or a non-public folder); served only through 5-minute signed links with `X-Content-Type-Options: nosniff`, a sandboxing CSP and `Content-Disposition`.
@@ -199,17 +199,17 @@ Mapped to the OWASP Top 10:
 ## Testing and quality
 
 ```bash
-npm --prefix server test          # Jest + Supertest against an in-memory MongoDB (59 tests)
+npm --prefix server test          # Jest + Supertest against an in-memory MongoDB (77 tests)
 npm --prefix client test          # Vitest + React Testing Library (15 tests)
-npm --prefix client run e2e       # Playwright: user flows + axe accessibility (19 tests); needs the seeded API running
+npm --prefix client run e2e       # Playwright: user flows + axe accessibility (20 tests); needs the seeded API running
 npm run lint                      # ESLint (both packages)
 ```
 
 | Level | What is covered |
 | --- | --- |
 | Unit | rating averages / distribution / % recommend, combo counting, instructor-name and offensive-language detection, file-type detection, semester rules, UI components, API client refresh logic |
-| Integration | registration domain check, verification, lockout, refresh/logout, password reset, NoSQL injection, review posting rules and validation, anonymity, guest previews, held content, edit/delete ownership, votes, bookmarks, reports, mid-term ratings, uploads (valid, disguised executable, oversize), signed downloads, moderator scope, hide/restore + audit log, CSV export, admin course and role management, suggestion approval |
-| End-to-end | register → verify → signed in; lockout message; access control; 2-click course discovery (desktop and mobile); write and delete a review; held review; upload and find a PDF with filters; moderator decision appears in the log |
+| Integration | registration domain check, verification codes (sent once, correct/wrong/expired/used, 6th attempt refused, resend replaces and rate limits, identical responses, only a hash stored), posting blocked until verified, email change, email outbox retries and back-off, lockout, refresh/logout, password reset, NoSQL injection, review posting rules and validation, anonymity, guest previews, held content, edit/delete ownership, votes, bookmarks, reports, mid-term ratings, uploads (valid, disguised executable, oversize), signed downloads, moderator scope, hide/restore + audit log, CSV export, admin course and role management, suggestion approval |
+| End-to-end | register → enter code → signed in; unverified log-in → asked to verify before posting; lockout message; access control; 2-click course discovery (desktop and mobile); write and delete a review; held review; upload and find a PDF with filters; moderator decision appears in the log |
 | Accessibility | axe-core (WCAG 2.1 A/AA) on guest, student, moderator and admin pages |
 
 Audit results (Lighthouse, axe, responsive checks) are recorded in [docs/QUALITY.md](docs/QUALITY.md).
@@ -221,9 +221,9 @@ Audit results (Lighthouse, axe, responsive checks) are recorded in [docs/QUALITY
 Live at **https://courselens-gamma.vercel.app** (frontend), with the API on Render.
 
 1. **MongoDB Atlas** – create a free M0 cluster, a database user with read/write on one database, and allow Render's outbound IPs (or `0.0.0.0/0` for the free tier). Copy the connection string.
-2. **Render (API)** – *New → Blueprint* and select this repository; `render.yaml` creates `courselens-api` from `/server`. Enter `MONGODB_URI` (and optionally `RESEND_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_URL`). JWT secrets are generated automatically. The demo data is loaded automatically on first start (see step 6).
+2. **Render (API)** – *New → Blueprint* and select this repository; `render.yaml` creates `courselens-api` from `/server`. Enter `MONGODB_URI` and `RESEND_API_KEY` (and optionally `MAIL_FROM`, `CLOUDINARY_URL`). JWT secrets are generated automatically. The demo data is loaded automatically on first start (see step 6).
 3. **Vercel (client)** – import the repository with **Root Directory `client`**. If your Render URL differs from `https://courselens-api.onrender.com`, update the `/api` rewrite in `client/vercel.json`. Set `CLIENT_URL` on Render to the final Vercel URL.
-4. **Email (optional)** – verify a sending domain in Resend and set `RESEND_API_KEY` and `EMAIL_FROM`. Without it, production sign-ups cannot receive verification emails, so set it before the demo.
+4. **Email** – Render's free plan blocks outbound SMTP (ports 25, 465 and 587), so `render.yaml` sets `MAIL_TRANSPORT=resend`: verify a sending domain in Resend, then set `RESEND_API_KEY` and `MAIL_FROM` in Render's environment settings. On a paid instance you can use Gmail instead: set `SMTP_USER` and `SMTP_PASS` there and remove `MAIL_TRANSPORT`. Secrets live only in the host's environment settings, never in the repository or logs. Without a configured sender, sign-up returns `503 EMAIL_DISABLED`.
 5. **Files** – in production uploads are stored in MongoDB GridFS by default, so they survive Render restarts (its free disk is wiped). Set `CLOUDINARY_URL` to use Cloudinary instead.
 6. **First start** – with `SEED_IF_EMPTY=true` (set in `render.yaml`) the API loads the four-university catalog and the demo data the first time it starts on an empty database, and never again once data exists.
 
@@ -240,12 +240,12 @@ GitHub Actions runs lint, unit/integration tests, the build and the Playwright s
 
 ## API reference
 
-All endpoints are under `/api`. Access: **Public** = anyone, **User** = logged in, **Moderator** = moderator or admin, **Admin** = admin only.
+All endpoints are under `/api`. Access: **Public** = anyone, **User** = logged in (creating reviews, ratings, uploads, votes, reports and suggestions also needs a verified email), **Moderator** = moderator or admin, **Admin** = admin only.
 
 | Method | Endpoint | Purpose | Access |
 | --- | --- | --- | --- |
 | GET | `/auth/email-domain?email=` | University + majors for an email domain | Public |
-| POST | `/auth/register`, `/auth/verify`, `/auth/resend-verification` | Sign-up and email verification | Public |
+| POST | `/auth/register`, `/auth/verify-email`, `/auth/resend-verification` | Sign-up, 6-digit code check, new code | Public |
 | POST | `/auth/login`, `/auth/refresh`, `/auth/logout` | Sessions | Public |
 | GET | `/auth/me` | Current user (or `null`) | Public |
 | POST | `/auth/forgot-password`, `/auth/reset-password` | Password reset | Public |
@@ -263,6 +263,7 @@ All endpoints are under `/api`. Access: **Public** = anyone, **User** = logged i
 | POST | `/suggestions/course`, `/suggestions/university`, `/universities/:id/notify` | Suggestions | User |
 | GET | `/search?q=` | Header search | Public |
 | GET / PATCH / DELETE | `/me`, `/me/summary`, `/me/reviews`, `/me/uploads`, `/me/bookmarks`, `/me/password` | Profile | User |
+| POST | `/me/email`, `/me/email/resend`, `/me/email/verify` | Change email (code sent to the new address) | User (verified) |
 | GET | `/moderation/queue`, `/moderation/cases/:id`, `/moderation/log`, `/moderation/log.csv` | Moderation | Moderator |
 | POST | `/moderation/cases/:id/decision` | Hide / dismiss / restore with a note | Moderator |
 | All | `/admin/universities`, `/admin/majors`, `/admin/courses`, `/admin/suggestions`, `/admin/users`, `/admin/stats`, `/admin/audit` | Admin console | Admin |

@@ -13,5 +13,7 @@ module.exports = {
   CourseSuggestion: require('./CourseSuggestion'),
   UniversitySuggestion: require('./UniversitySuggestion'),
   Token: require('./Token'),
+  EmailVerification: require('./EmailVerification'),
+  EmailOutbox: require('./EmailOutbox'),
   Counter: require('./Counter'),
 };

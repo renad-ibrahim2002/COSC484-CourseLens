@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { Check } from 'lucide-react';
 import AuthLayout, { AuthHeading } from './AuthLayout';
 import AuthTabs from './AuthTabs';
 import { Button, Checkbox, Field, Input, Select, Alert } from '../../components/ui';
 import { get, post } from '../../api/client';
+import { useAuth } from '../../lib/auth';
 
 export default function Register() {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const { setUser } = useAuth();
   const [domain, setDomain] = useState({ university: null, majors: [], checked: false });
   const [serverError, setServerError] = useState('');
   const {
@@ -17,7 +20,10 @@ export default function Register() {
     watch,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm({ defaultValues: { name: '', email: '', majorId: '', password: '', agree: false } });
+  } = useForm({
+    // "Wrong email? Go back" returns here with the earlier name and major filled in (never the password).
+    defaultValues: { name: state?.values?.name || '', email: '', majorId: '', password: '', agree: false },
+  });
   const email = watch('email');
 
   // Detect the university from the email domain as the student types (FR-01).
@@ -39,7 +45,15 @@ export default function Register() {
     setServerError('');
     try {
       const res = await post('/auth/register', values);
-      navigate('/verify-email', { state: { email: res.email, devLink: res.devLink } });
+      if (!res.verificationRequired) {
+        // Local development with SKIP_EMAIL_VERIFICATION=true: already verified and signed in.
+        setUser(res.user);
+        navigate('/', { replace: true });
+        return;
+      }
+      navigate('/verify-email', {
+        state: { email: res.email, codeSent: true, resendAfter: res.resendAfter, devCode: res.devCode, values: { name: values.name } },
+      });
     } catch (e) {
       const fields = e.fieldErrors?.() || {};
       Object.entries(fields).forEach(([k, m]) => setError(k, { message: m }));
@@ -51,7 +65,7 @@ export default function Register() {
     <AuthLayout>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
         <AuthTabs value="register" />
-        <AuthHeading title="Create your account" sub="We'll send a link to verify your university email." />
+        <AuthHeading title="Create your account" sub="We'll email you a 6-digit code to verify your university email." />
         {serverError && <Alert>{serverError}</Alert>}
         <Field label="Full name" id="name" error={errors.name?.message}>
           <Input
