@@ -34,6 +34,9 @@ export function GuestOnly({ children }) {
   const { user, loading } = useAuth();
   const next = new URLSearchParams(useLocation().search).get('next');
   if (loading) return null;
-  if (user) return <Navigate to={next && next.startsWith('/') && !next.startsWith('//') ? next : '/'} replace />;
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  // Signed in but not verified (e.g. just logged in): offer the code screen before going on.
+  if (user && !user.isVerified) return <Navigate to="/verify-email" replace state={{ email: user.email, next: target }} />;
+  if (user) return <Navigate to={target} replace />;
   return children;
 }
