@@ -10,6 +10,7 @@ const { viewerFlags } = require('../services/viewer');
 const { BCRYPT_ROUNDS, passwordSchema, clearSessionCookies } = require('./auth');
 const { authorLabelFor } = require('../utils/labels');
 const { semesterIndex } = require('../utils/semesters');
+const { LABELS } = require('../services/contentCheck');
 const { withTransaction } = require('../db');
 const { sendQueued } = require('../services/email');
 const mailer = require('../services/mailer');
@@ -18,18 +19,25 @@ const { issueCode, checkCode, sendAllowance, logEvent, RESEND_COOLDOWN_MS, CODE_
 const router = express.Router();
 router.use(requireAuth);
 
+/** What the automatic check matched, with a readable label, for the author's own held posts. */
+const flagsOut = (flags = []) => flags.map((f) => ({ kind: f.kind, label: LABELS[f.kind] || f.kind, matches: f.matches }));
+
 // Sidebar counts
 router.get(
   '/summary',
   asyncHandler(async (req, res) => {
     const uid = req.user._id;
-    const [reviews, midterms, uploads, bookmarks] = await Promise.all([
+    const [reviews, midterms, uploads, bookmarks, heldReviews, heldMidterms, heldUploads] = await Promise.all([
       Review.countDocuments({ userId: uid }),
       MidtermRating.countDocuments({ userId: uid }),
       Resource.countDocuments({ uploaderId: uid }),
       Bookmark.countDocuments({ userId: uid }),
+      Review.countDocuments({ userId: uid, status: 'held' }),
+      MidtermRating.countDocuments({ userId: uid, status: 'held' }),
+      Resource.countDocuments({ uploaderId: uid, status: 'held' }),
     ]);
-    res.json({ reviews, midterms, uploads, bookmarks });
+    // "waiting" = posts held by the automatic check until a moderator approves them.
+    res.json({ reviews, midterms, uploads, bookmarks, waiting: { reviews: heldReviews, midterms: heldMidterms, uploads: heldUploads } });
   }),
 );
 
@@ -45,6 +53,7 @@ router.get(
       reviews: reviews.map((r) => ({
         ...reviewOut({ ...r, courseId: r.courseId._id }, { viewer: req.user, course: r.courseId }),
         flagReason: r.status === 'held' ? r.flagReason : r.status === 'hidden' ? 'A moderator hid this review. It is not public.' : '',
+        autoFlags: r.status === 'held' ? flagsOut(r.autoFlags) : [],
       })),
       midterms: midterms.map((m) => ({
         id: String(m._id),
@@ -55,6 +64,8 @@ router.get(
         ratings: m.ratings,
         comment: m.comment,
         status: m.status,
+        flagReason: m.status === 'held' ? m.flagReason : m.status === 'hidden' ? 'A moderator hid this rating. It is not public.' : '',
+        autoFlags: m.status === 'held' ? flagsOut(m.autoFlags) : [],
         createdAt: m.createdAt,
       })),
     });
@@ -66,7 +77,11 @@ router.get(
   asyncHandler(async (req, res) => {
     const docs = await Resource.find({ uploaderId: req.user._id }).sort({ createdAt: -1 }).populate('courseId', 'code title').lean();
     res.json({
-      resources: docs.map((d) => resourceOut(d, { viewer: req.user })),
+      resources: docs.map((d) => ({
+        ...resourceOut(d, { viewer: req.user }),
+        flagReason: d.status === 'held' ? d.flagReason : d.status === 'hidden' ? 'A moderator hid this resource. It is not public.' : '',
+        autoFlags: d.status === 'held' ? flagsOut(d.autoFlags) : [],
+      })),
       stats: {
         uploads: docs.length,
         helpful: docs.reduce((s, d) => s + d.helpfulCount, 0),

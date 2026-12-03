@@ -6,6 +6,7 @@ import { get } from '../../api/client';
 import { Breadcrumbs, Button, Input, PageTitle, Pips, Select, Skeleton, ErrorState, EmptyState } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
 import SuggestCourseModal from '../../components/SuggestCourseModal';
+import { effortLabel } from '../../lib/ratings';
 
 export default function Courses() {
   const { id } = useParams();
@@ -101,7 +102,7 @@ export default function Courses() {
           <option value="code">Sort: Course code</option>
           <option value="rating">Sort: Highest rated</option>
           <option value="reviews">Sort: Most reviewed</option>
-          <option value="difficulty">Sort: Easiest first</option>
+          <option value="effort">Sort: Lightest effort first</option>
         </Select>
       </div>
 
@@ -120,10 +121,7 @@ export default function Courses() {
                   Overall
                 </th>
                 <th scope="col" className="hidden px-3 py-3.5 font-medium md:table-cell">
-                  Difficulty
-                </th>
-                <th scope="col" className="hidden px-3 py-3.5 font-medium md:table-cell">
-                  Workload
+                  Effort
                 </th>
                 <th scope="col" className="hidden px-3 py-3.5 font-medium sm:table-cell">
                   Reviews
@@ -137,7 +135,7 @@ export default function Courses() {
               {!list.data &&
                 Array.from({ length: 6 }, (_, i) => (
                   <tr key={i} className="border-b border-line last:border-0">
-                    <td colSpan={6} className="px-5 py-3">
+                    <td colSpan={5} className="px-5 py-3">
                       <Skeleton className="h-9 w-full" />
                     </td>
                   </tr>
@@ -154,10 +152,10 @@ export default function Courses() {
                     </td>
                     <td className="hidden px-3 py-3 text-[15px] sm:table-cell">{s.count ? s.averages.overall.toFixed(1) : '–'}</td>
                     <td className="hidden px-3 py-3 md:table-cell">
-                      <Pips value={s.averages.difficulty} label="Difficulty" />
-                    </td>
-                    <td className="hidden px-3 py-3 md:table-cell">
-                      <Pips value={s.averages.workload} label="Workload" />
+                      <span className="flex items-center gap-2">
+                        <Pips value={s.averages.effort} label="Effort" tone="neutral" />
+                        <span className="text-[13px] text-muted">{s.count ? effortLabel(s.averages.effort) : ''}</span>
+                      </span>
                     </td>
                     <td className="hidden px-3 py-3 text-[15px] sm:table-cell">{s.count}</td>
                     <td className="px-5 py-3 text-right">

@@ -156,7 +156,7 @@ const SORTS = {
   code: { code: 1 },
   rating: { 'ratingSummary.averages.overall': -1, code: 1 },
   reviews: { 'ratingSummary.count': -1, code: 1 },
-  difficulty: { 'ratingSummary.averages.difficulty': 1, code: 1 },
+  effort: { 'ratingSummary.averages.effort': 1, code: 1 },
 };
 
 // Courses of a major (2.4)
@@ -166,7 +166,7 @@ router.get(
     z.object({
       q: z.string().max(80).optional(),
       level: z.enum(['100', '200', '300', '400', 'all']).optional(),
-      sort: z.enum(['code', 'rating', 'reviews', 'difficulty']).optional(),
+      sort: z.enum(['code', 'rating', 'reviews', 'effort']).optional(),
       page: z.coerce.number().int().min(1).max(500).optional(),
       limit: z.coerce.number().int().min(1).max(50).optional(),
     }),

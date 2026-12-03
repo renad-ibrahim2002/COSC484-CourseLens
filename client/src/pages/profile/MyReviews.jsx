@@ -1,19 +1,22 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag, Pencil, Trash2, Star } from 'lucide-react';
+import { Clock, Pencil, Trash2, Star } from 'lucide-react';
 import { del, get } from '../../api/client';
 import { Alert, Button, Card, EmptyState, LoadingBlock, Modal, PageTitle, ScoreChip, Segmented, Tag } from '../../components/ui';
 import ProfileLayout, { StatusPill } from './ProfileLayout';
 import { useToast } from '../../components/Toast';
+import HeldNotice from '../../components/HeldNotice';
 
 export default function MyReviews() {
-  const [tab, setTab] = useState('reviews');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') === 'midterms' ? 'midterms' : 'reviews');
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ['me-reviews'], queryFn: () => get('/me/reviews') });
+  const waiting = data ? [...data.reviews, ...data.midterms].filter((x) => x.status === 'held').length : 0;
 
   const confirmDelete = async () => {
     setBusy(true);
@@ -35,6 +38,12 @@ export default function MyReviews() {
         <PageTitle>My reviews</PageTitle>
         <p className="text-sm text-muted">Your reviews are public but anonymous: they show only your major and semester.</p>
       </div>
+      {waiting > 0 && (
+        <Alert tone="warn" icon={Clock}>
+          {waiting === 1 ? '1 of your posts is' : `${waiting} of your posts are`} waiting for moderator approval and not public yet. Each
+          one below says why.
+        </Alert>
+      )}
       <Segmented
         label="Review type"
         className="w-fit"
@@ -75,11 +84,13 @@ export default function MyReviews() {
               </div>
             </div>
             {r.text && <p className="text-[15px]">{r.text}</p>}
-            {r.status !== 'published' && (
-              <Alert tone="warn" icon={Flag}>
-                {r.flagReason || 'A moderator is checking this review.'}
-              </Alert>
-            )}
+            <HeldNotice
+              status={r.status}
+              flagReason={r.flagReason}
+              autoFlags={r.autoFlags}
+              kind="review"
+              editTo={`/reviews/${r.id}/edit`}
+            />
             <div className="flex items-center justify-between">
               <span className="text-[13px] text-muted">{r.status === 'published' ? `Helpful · ${r.helpfulCount}` : 'Not public yet'}</span>
               <div className="flex gap-2">
@@ -122,6 +133,7 @@ export default function MyReviews() {
               <Tag>Exam fairness {m.ratings.fairness}</Tag>
             </div>
             {m.comment && <p className="text-[15px]">{m.comment}</p>}
+            <HeldNotice status={m.status} flagReason={m.flagReason} autoFlags={m.autoFlags} kind="rating" />
             <div className="flex justify-end">
               <Button
                 variant="ghost"

@@ -57,7 +57,8 @@ async function loginAs(email, password = PASSWORD) {
 
 const goodReview = (overrides = {}) => ({
   semester: 'Spring 2026',
-  ratings: { difficulty: 4, workload: 5, usefulness: 5, fairness: 4, overall: 5 },
+  ratings: { clarity: 5, usefulness: 5, fairness: 5, engagement: 5, effort: 4 },
+  recommend: true,
   text: 'The group project is the whole course, so start the backend early.',
   ...overrides,
 });

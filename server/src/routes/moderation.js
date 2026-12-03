@@ -8,6 +8,7 @@ const { asyncHandler, notFound, forbidden } = require('../utils/http');
 const { recalculateCourse } = require('../services/ratings');
 const { audit } = require('../services/audit');
 const { REASON_LABELS } = require('../utils/labels');
+const { describeFlags } = require('../services/moderation');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('moderator', 'admin'));
@@ -145,13 +146,15 @@ router.get(
               title: target.title,
               rating: target.ratings?.overall,
               autoFlag: (() => {
+                if (target.autoFlags?.length) return describeFlags(target.autoFlags);
                 const auto = reports.find((r) => !r.reporterId);
                 if (!auto) return '';
-                const what = targetType === 'resource' ? 'resource' : 'review';
-                return auto.reason === 'names_instructor'
-                  ? `Automatic check: this ${what} may name an instructor.`
-                  : `Automatic check: this ${what} may contain offensive language.`;
+                return auto.comment && auto.comment !== 'Automatic check'
+                  ? auto.comment
+                  : `Automatic check: ${REASON_LABELS[auto.reason] || auto.reason}`;
               })(),
+              // Matched words, so the page can highlight them in the text.
+              autoMatches: (target.autoFlags || []).flatMap((f) => f.matches),
               section: target.section,
               assessment: target.assessment,
             }
@@ -188,8 +191,15 @@ router.post(
       if (target) await Model.updateOne({ _id: targetId }, { status: 'hidden' });
       await Report.updateMany({ targetType, targetId, status: 'open' }, { status: 'hidden', ...now });
     } else if (action === 'dismiss') {
-      // Dismissing means the content is fine: held content gets published.
-      if (target && target.status === 'held') await Model.updateOne({ _id: targetId }, { status: 'published', flagReason: '' });
+      // Dismissing means the content is fine: held content gets published, and the wording the automatic
+      // check matched is remembered as approved so a later edit by the author does not hold it again.
+      if (target && target.status === 'held') {
+        const approved = (target.autoFlags || []).flatMap((f) => f.matches);
+        await Model.updateOne(
+          { _id: targetId },
+          { status: 'published', flagReason: '', $addToSet: { approvedMatches: { $each: approved } } },
+        );
+      }
       await Report.updateMany({ targetType, targetId, status: 'open' }, { status: 'dismissed', ...now });
     } else {
       if (target) await Model.updateOne({ _id: targetId }, { status: 'published', flagReason: '' });

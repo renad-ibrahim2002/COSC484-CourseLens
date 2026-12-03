@@ -1,6 +1,18 @@
 const { Schema, model } = require('mongoose');
 
-const REPORT_REASONS = ['names_instructor', 'not_allowed', 'offensive', 'wrong_course', 'spam', 'other'];
+// The last four are only set by the automatic check (services/contentCheck.js).
+const REPORT_REASONS = [
+  'names_instructor',
+  'not_allowed',
+  'offensive',
+  'wrong_course',
+  'spam',
+  'other',
+  'profanity',
+  'names_person',
+  'contact_info',
+  'shouting',
+];
 
 const reportSchema = new Schema(
   {

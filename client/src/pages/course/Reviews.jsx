@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { get } from '../../api/client';
 import { Button, Card, LoadingBlock, Meter, Segmented, Select, EmptyState } from '../../components/ui';
 import ReviewCard from '../../components/ReviewCard';
+import RatingBreakdown from '../../components/RatingBreakdown';
 
 export default function Reviews() {
   const { course } = useOutletContext();
@@ -65,10 +66,7 @@ export default function Reviews() {
       <aside className="flex flex-col gap-5">
         <Card className="flex flex-col gap-3 p-5">
           <h3 className="font-sans text-[17px] font-bold">Summary</h3>
-          <Meter label="Difficulty" value={s.averages.difficulty} labelWidth="w-[86px]" barClass="flex-1" />
-          <Meter label="Workload" value={s.averages.workload} labelWidth="w-[86px]" barClass="flex-1" />
-          <Meter label="Usefulness" value={s.averages.usefulness} labelWidth="w-[86px]" barClass="flex-1" />
-          <Meter label="Fairness" value={s.averages.fairness} labelWidth="w-[86px]" barClass="flex-1" />
+          <RatingBreakdown averages={s.averages} labelWidth="w-[96px]" barClass="flex-1" short />
         </Card>
         <div className="flex flex-col gap-1.5 rounded-2xl bg-brand-soft p-5">
           <p className="text-sm font-bold text-ink">Reviews are anonymous</p>

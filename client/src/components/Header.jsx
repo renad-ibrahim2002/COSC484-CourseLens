@@ -7,6 +7,7 @@ import { Button, cx, Avatar } from './ui';
 import { useAuth } from '../lib/auth';
 import { get } from '../api/client';
 import { initials } from '../lib/format';
+import { useSummary, waitingTotal } from '../lib/summary';
 
 function useDebounced(value, ms = 250) {
   const [v, setV] = useState(value);
@@ -130,8 +131,16 @@ function SearchBox({ className, onDone }) {
   );
 }
 
+const WaitingBadge = ({ n }) => (
+  <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn-ink">{n} waiting</span>
+);
+
 function UserMenu({ user, onLogout }) {
   const [open, setOpen] = useState(false);
+  // Posts held by the automatic check until a moderator approves them.
+  const { data: summary } = useSummary();
+  const waiting = waitingTotal(summary);
+  const reviewsWaiting = (summary?.waiting?.reviews || 0) + (summary?.waiting?.midterms || 0);
   const ref = useRef(null);
   const loc = useLocation();
   useEffect(() => {
@@ -150,10 +159,11 @@ function UserMenu({ user, onLogout }) {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${initials(user.name)}, account menu for ${user.name}`}
-        className="rounded-full"
+        aria-label={`${initials(user.name)}, account menu for ${user.name}${waiting ? ` (${waiting} waiting for approval)` : ''}`}
+        className="relative rounded-full"
       >
         <Avatar text={initials(user.name)} />
+        {waiting > 0 && <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-white bg-warn-ink" aria-hidden />}
       </button>
       {open && (
         <div
@@ -165,10 +175,12 @@ function UserMenu({ user, onLogout }) {
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
           <Link role="menuitem" to="/me/reviews" className={item}>
-            <Star className="size-4" aria-hidden /> My reviews
+            <Star className="size-4" aria-hidden /> <span className="flex-1">My reviews</span>
+            {reviewsWaiting > 0 && <WaitingBadge n={reviewsWaiting} />}
           </Link>
           <Link role="menuitem" to="/me/uploads" className={item}>
-            <Upload className="size-4" aria-hidden /> My uploads
+            <Upload className="size-4" aria-hidden /> <span className="flex-1">My uploads</span>
+            {summary?.waiting?.uploads > 0 && <WaitingBadge n={summary.waiting.uploads} />}
           </Link>
           <Link role="menuitem" to="/me/bookmarks" className={item}>
             <Bookmark className="size-4" aria-hidden /> Bookmarks

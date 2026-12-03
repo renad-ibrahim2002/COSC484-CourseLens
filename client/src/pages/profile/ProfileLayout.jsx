@@ -1,10 +1,9 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { Check, Star, Upload, Bookmark, Sun } from 'lucide-react';
-import { get } from '../../api/client';
 import { Avatar, cx } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
 import { initials } from '../../lib/format';
+import { useSummary } from '../../lib/summary';
 
 export function SideNav({ items, header }) {
   const { pathname } = useLocation();
@@ -13,7 +12,7 @@ export function SideNav({ items, header }) {
       {header}
       <hr className="border-line" />
       <nav aria-label="Section" className="flex flex-col gap-1">
-        {items.map(({ to, label, icon: Icon, count, alsoActive }) => (
+        {items.map(({ to, label, icon: Icon, count, waiting, alsoActive }) => (
           <NavLink
             key={to}
             to={to}
@@ -27,17 +26,15 @@ export function SideNav({ items, header }) {
           >
             <Icon className="size-[18px]" strokeWidth={1.8} aria-hidden />
             <span className="flex-1">{label}</span>
+            {waiting > 0 && (
+              <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn-ink">{waiting} waiting</span>
+            )}
             {count !== undefined && <span className="rounded-full bg-chip px-2 py-0.5 text-xs text-chip-ink">{count}</span>}
           </NavLink>
         ))}
       </nav>
     </aside>
   );
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function useSummary() {
-  return useQuery({ queryKey: ['me-summary'], queryFn: () => get('/me/summary') });
 }
 
 export default function ProfileLayout({ children }) {
@@ -53,14 +50,24 @@ export default function ProfileLayout({ children }) {
             <p className="text-sm text-muted">
               {user.major?.name || 'No major'} · {user.university?.shortName}
             </p>
-            <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-[13px] font-semibold text-brand-ink">
-              <Check className="size-3.5" strokeWidth={3} aria-hidden /> Verified student
-            </span>
+            {user.isVerified ? (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-[13px] font-semibold text-brand-ink">
+                <Check className="size-3.5" strokeWidth={3} aria-hidden /> Verified student
+              </span>
+            ) : (
+              <span className="mt-1 rounded-full bg-warn-soft px-2.5 py-1 text-[13px] font-semibold text-warn-ink">Email not verified</span>
+            )}
           </div>
         }
         items={[
-          { to: '/me/reviews', label: 'My reviews', icon: Star, count: data?.reviews },
-          { to: '/me/uploads', label: 'My uploads', icon: Upload, count: data?.uploads },
+          {
+            to: '/me/reviews',
+            label: 'My reviews',
+            icon: Star,
+            count: data?.reviews,
+            waiting: (data?.waiting?.reviews || 0) + (data?.waiting?.midterms || 0),
+          },
+          { to: '/me/uploads', label: 'My uploads', icon: Upload, count: data?.uploads, waiting: data?.waiting?.uploads },
           { to: '/me/bookmarks', label: 'Bookmarks', icon: Bookmark, count: data?.bookmarks },
           { to: '/me/settings', label: 'Account settings', icon: Sun },
         ]}
@@ -73,7 +80,7 @@ export default function ProfileLayout({ children }) {
 export const StatusPill = ({ status }) => {
   const map = {
     published: ['Published', 'bg-success-soft text-success-ink'],
-    held: ['Held for moderation', 'bg-warn-soft text-warn-ink'],
+    held: ['Waiting for approval', 'bg-warn-soft text-warn-ink'],
     hidden: ['Hidden', 'bg-warn-soft text-warn-ink'],
   };
   const [label, cls] = map[status] || map.published;

@@ -13,6 +13,27 @@ const ACTIONS = [
   ['dismiss', 'Dismiss reports', Check],
   ['restore', 'Restore', Eye],
 ];
+// For posts held by the automatic check, the same decisions read as approve or reject.
+const HELD_ACTIONS = [
+  ['dismiss', 'Approve and publish', Check],
+  ['hide', 'Reject (keep private)', EyeOff],
+];
+
+/** Shows the post with the words the automatic check matched highlighted. */
+function Highlighted({ text, matches = [] }) {
+  const words = [...new Set(matches)].filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!words.length) return text;
+  const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  return text.split(re).map((part, i) =>
+    words.some((w) => w.toLowerCase() === part.toLowerCase()) ? (
+      <mark key={i} className="rounded bg-warn-soft px-0.5 font-semibold text-warn-ink">
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  );
+}
 
 export default function ReportedItem() {
   const { reportId } = useParams();
@@ -95,8 +116,16 @@ export default function ReportedItem() {
                   </div>
                   {t.rating && <ScoreChip value={t.rating} />}
                 </div>
-                {t.title && <p className="text-base font-bold">{t.title}</p>}
-                {t.text && <p className="text-[15px]">{t.text}</p>}
+                {t.title && (
+                  <p className="text-base font-bold">
+                    <Highlighted text={t.title} matches={t.autoMatches} />
+                  </p>
+                )}
+                {t.text && (
+                  <p className="text-[15px]">
+                    <Highlighted text={t.text} matches={t.autoMatches} />
+                  </p>
+                )}
                 {c.targetType === 'resource' && (
                   <Link to={`/resources/${t.id}`} className="text-sm font-semibold text-brand hover:underline">
                     Open the resource →
@@ -107,7 +136,9 @@ export default function ReportedItem() {
                     {t.autoFlag}
                   </Alert>
                 )}
-                <p className="text-xs text-muted">Currently: {t.status === 'held' ? 'held for moderation (not public)' : t.status}</p>
+                <p className="text-xs text-muted">
+                  Currently: {t.status === 'held' ? 'waiting for approval (only the author can see it)' : t.status}
+                </p>
               </>
             ) : (
               <p className="text-muted">This item was deleted by its author.</p>
@@ -132,8 +163,12 @@ export default function ReportedItem() {
           <Card className="flex flex-col gap-4 p-5">
             <h2 className="font-sans text-[17px] font-bold">Decision</h2>
             {err && <Alert>{err}</Alert>}
-            <div role="radiogroup" aria-label="Decision" className="grid gap-2.5 sm:grid-cols-3">
-              {ACTIONS.map(([v, label, Icon]) => (
+            <div
+              role="radiogroup"
+              aria-label="Decision"
+              className={cx('grid gap-2.5', c.target?.status === 'held' ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}
+            >
+              {(c.target?.status === 'held' ? HELD_ACTIONS : ACTIONS).map(([v, label, Icon]) => (
                 <button
                   key={v}
                   type="button"

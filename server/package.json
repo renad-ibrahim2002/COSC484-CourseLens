@@ -12,7 +12,8 @@
     "seed": "node src/seed/seed.js",
     "test": "jest --runInBand",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "migrate:ratings": "node src/scripts/migrateRatings.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

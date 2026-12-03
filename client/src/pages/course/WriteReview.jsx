@@ -19,13 +19,9 @@ import CourseTagInput from '../../components/CourseTagInput';
 import SideNote from '../../components/SideNote';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/Toast';
+import { EFFORT, QUALITY, effortLabel, overallOf } from '../../lib/ratings';
 
-const CRITERIA = [
-  ['difficulty', 'Difficulty', 'How hard the material is'],
-  ['workload', 'Workload', 'Hours per week outside class'],
-  ['usefulness', 'Usefulness', 'Value for your degree and career'],
-  ['fairness', 'Assessment fairness', 'Exams and grading match what was taught'],
-];
+const CRITERIA = [...QUALITY, EFFORT];
 const PLAN = [
   ['takeBefore', 'Take before this course', 'text-brand-ink', 'brand'],
   ['takeTogether', 'Pairs well in the same semester', 'text-success-ink', 'success'],
@@ -43,14 +39,20 @@ export default function WriteReview() {
   const courseQ = useQuery({ queryKey: ['course', courseId], queryFn: () => get(`/courses/${courseId}`), enabled: !!courseId });
   const sems = useQuery({ queryKey: ['semesters'], queryFn: () => get('/meta/semesters') });
 
-  const [form, setForm] = useState({ semester: '', ratings: {}, text: '', recs: { takeBefore: [], takeTogether: [], avoidTogether: [] } });
+  const [form, setForm] = useState({
+    semester: '',
+    ratings: {},
+    recommend: null,
+    text: '',
+    recs: { takeBefore: [], takeTogether: [], avoidTogether: [] },
+  });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const r = existing.data?.review;
-    if (r) setForm({ semester: r.semester, ratings: r.ratings, text: r.text, recs: r.recommendations });
+    if (r) setForm({ semester: r.semester, ratings: r.ratings, recommend: r.recommend ?? null, text: r.text, recs: r.recommendations });
   }, [existing.data]);
   useEffect(() => {
     if (!form.semester && sems.data && !reviewId) setForm((f) => ({ ...f, semester: sems.data.semesters[0] }));
@@ -94,7 +96,8 @@ export default function WriteReview() {
   const submit = async (e) => {
     e.preventDefault();
     const errs = {};
-    for (const [k] of [...CRITERIA, ['overall']]) if (!form.ratings[k]) errs[k] = 'Choose a rating';
+    for (const { key } of CRITERIA) if (!form.ratings[key]) errs[key] = 'Choose a rating';
+    if (typeof form.recommend !== 'boolean') errs.recommend = 'Choose yes or no';
     if (!form.semester) errs.semester = 'Choose a semester';
     setErrors(errs);
     if (Object.keys(errs).length) {
@@ -104,7 +107,8 @@ export default function WriteReview() {
     setBusy(true);
     const body = {
       semester: form.semester,
-      ratings: form.ratings,
+      ratings: Object.fromEntries(CRITERIA.map(({ key }) => [key, form.ratings[key]])),
+      recommend: form.recommend,
       text: form.text,
       recommendations: Object.fromEntries(Object.entries(form.recs).map(([k, v]) => [k, v.map((c) => c.id)])),
     };
@@ -112,7 +116,11 @@ export default function WriteReview() {
       const res = reviewId ? await patch(`/reviews/${reviewId}`, body) : await post(`/courses/${course.id}/reviews`, body);
       qc.invalidateQueries();
       toast(
-        res.held ? 'Saved. A moderator will check it before it is public.' : reviewId ? 'Review updated.' : 'Thanks! Your review is live.',
+        res.held
+          ? 'Saved, but it is waiting for moderator approval. My reviews shows why.'
+          : reviewId
+            ? 'Review updated.'
+            : 'Thanks! Your review is live.',
       );
       navigate(res.held ? '/me/reviews' : `/courses/${course.id}/reviews`);
     } catch (err) {
@@ -123,20 +131,27 @@ export default function WriteReview() {
     }
   };
 
-  const RatingRow = ([k, label, desc]) => (
+  const RatingRow = ({ key: k, label, help, low, high }) => (
     <div key={k} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" data-error={!!errors[k]}>
-      <div>
+      <div className="max-w-[340px]">
         <p className="text-sm font-bold">{label}</p>
-        <p className="text-xs text-muted">{desc}</p>
+        <p className="text-xs text-muted">{help}</p>
         {errors[k] && (
           <p className="text-xs text-danger" role="alert">
             {errors[k]}
           </p>
         )}
       </div>
-      <RatingButtons label={label} value={form.ratings[k]} onChange={(v) => setRating(k, v)} />
+      <div className="flex flex-col gap-1">
+        <RatingButtons label={label} value={form.ratings[k]} onChange={(v) => setRating(k, v)} />
+        <div className="flex justify-between text-[11px] text-muted" aria-hidden>
+          <span>1 · {low}</span>
+          <span>{high} · 5</span>
+        </div>
+      </div>
     </div>
   );
+  const score = overallOf(form.ratings);
 
   return (
     <div className="container-page flex flex-col gap-6 pt-10 pb-16">
@@ -181,22 +196,68 @@ export default function WriteReview() {
             </Card>
             <Card as="fieldset" className="flex flex-col gap-4 p-5">
               <legend className="sr-only">Rate the course</legend>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[15px] font-bold">Rate the course</p>
+                  <p className="text-[13px] text-muted">For each one, 5 is the best. Your overall score is their average.</p>
+                </div>
+                <div className="shrink-0 text-right" aria-live="polite">
+                  <p className="font-display text-2xl leading-none font-bold">{score ? score.toFixed(1) : '–'}</p>
+                  <p className="text-[11px] text-muted">overall score</p>
+                </div>
+              </div>
+              {QUALITY.map(RatingRow)}
+            </Card>
+            <Card as="fieldset" className="flex flex-col gap-4 p-5">
+              <legend className="sr-only">Effort required</legend>
               <div>
-                <p className="text-[15px] font-bold">Rate the course</p>
+                <p className="text-[15px] font-bold">How much effort did it take?</p>
                 <p className="text-[13px] text-muted">
-                  1 is the lowest, 5 the highest. For difficulty and workload, 5 means hardest and heaviest.
+                  Not part of the score: a heavy course is not a worse course. It helps students balance their semester.
+                  {form.ratings.effort ? ` You chose: ${effortLabel(form.ratings.effort)}.` : ''}
                 </p>
               </div>
-              {CRITERIA.map(RatingRow)}
-              <hr className="border-line" />
-              {RatingRow(['overall', 'Overall', 'Would you recommend it?'])}
+              {RatingRow(EFFORT)}
+            </Card>
+            <Card as="fieldset" className="flex flex-col gap-3 p-5" data-error={!!errors.recommend}>
+              <legend className="sr-only">Would you recommend this course?</legend>
+              <p className="text-[15px] font-bold">Would you recommend this course to another student?</p>
+              <div role="radiogroup" aria-label="Would you recommend this course?" className="flex gap-2">
+                {[
+                  [true, 'Yes'],
+                  [false, 'No'],
+                ].map(([v, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.recommend === v}
+                    onClick={() => {
+                      setForm((f) => ({ ...f, recommend: v }));
+                      setErrors((e) => ({ ...e, recommend: undefined }));
+                    }}
+                    className={
+                      form.recommend === v
+                        ? 'h-10 rounded-lg border border-brand bg-brand px-5 text-sm font-semibold text-white'
+                        : 'h-10 rounded-lg border border-line bg-white px-5 text-sm font-semibold text-ink hover:border-brand/50'
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {errors.recommend && (
+                <p className="text-xs text-danger" role="alert">
+                  {errors.recommend}
+                </p>
+              )}
             </Card>
             <Card className="flex flex-col gap-2 p-5">
               <Field
                 label="Your review"
                 optional
                 id="text"
-                hint={`Talk about the course, not the instructor. Reviews that name instructors are held for moderation.  ${form.text.length} / 2000`}
+                hint={`Talk about the course, not people. Reviews with names, profanity, insults or contact details wait for moderator approval before they are public.  ${form.text.length} / 2000`}
               >
                 <Textarea
                   id="text"
@@ -242,9 +303,9 @@ export default function WriteReview() {
         <SideNote
           title="Posting guidelines"
           points={[
-            'Rate the course content, workload and assessments, not people.',
+            'Rate the course content, effort and assessments, not people.',
             'One review per course per semester; edit or delete it later from My reviews.',
-            'No offensive language. Flagged reviews are checked by a moderator.',
+            'No names, profanity, insults or contact details. Reviews with them wait for a moderator before they are public.',
             'Be specific: future students plan their semester around this.',
           ]}
         />

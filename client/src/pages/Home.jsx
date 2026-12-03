@@ -7,9 +7,14 @@ import { Button, Meter, Pill, Select, Skeleton } from '../components/ui';
 import { CourseCard } from '../components/CourseBits';
 import { useAuth } from '../lib/auth';
 import { defaultUniversity } from '../lib/universities';
+import RatingBreakdown from '../components/RatingBreakdown';
 
 const FEATURES = [
-  [Star, 'Course ratings', 'Difficulty, workload, usefulness and assessment fairness, scored by students who finished it.'],
+  [
+    Star,
+    'Course ratings',
+    'Teaching clarity, usefulness, assessment fairness and engagement, plus the effort it takes, from students who finished it.',
+  ],
   [Activity, 'Mid-semester ratings', 'Quick mid-term and final ratings from this semester, so you see how a course feels right now.'],
   [LayoutDashboard, 'Course combos', 'See what to take first, what pairs well, and which courses to keep apart.'],
   [FileText, 'Course resources', 'Notes, study guides and formula sheets, filed by course and semester and searchable.'],
@@ -93,10 +98,7 @@ function Preview({ course }) {
           <span className="text-xs text-muted">overall</span>
         </div>
       </div>
-      <Meter label="Difficulty" value={a.difficulty} />
-      <Meter label="Workload" value={a.workload} />
-      <Meter label="Usefulness" value={a.usefulness} />
-      <Meter label="Fairness" value={a.fairness} />
+      <RatingBreakdown averages={a} labelWidth="w-[100px]" short />
       <div className="flex flex-wrap gap-2">
         {course.takeBefore && <Pill size="md">Take before: {course.takeBefore.code}</Pill>}
         {course.avoidTogether && <Pill tone="danger">Avoid with: {course.avoidTogether.code}</Pill>}

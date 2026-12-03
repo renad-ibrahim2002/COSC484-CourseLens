@@ -1,6 +1,13 @@
 const { Schema, model } = require('mongoose');
 
-const ratingField = { type: Number, min: 1, max: 5, required: true };
+const { overallOf } = require('../utils/ratingCriteria');
+
+// New reviews must give every criterion (checked by the API); reviews written before the
+// rating redesign may lack clarity and engagement, so the schema allows null.
+const ratingField = { type: Number, min: 1, max: 5, default: null };
+
+// What the automatic check matched (services/contentCheck.js), shown to the author and to moderators.
+const autoFlagSchema = new Schema({ kind: String, matches: [String] }, { _id: false });
 
 const reviewSchema = new Schema(
   {
@@ -10,13 +17,17 @@ const reviewSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     authorLabel: { type: String, required: true }, // e.g. "Computer Science student"
     semester: { type: String, required: true },
+    // See utils/ratingCriteria.js. overall is calculated (average of the four quality criteria), never entered.
     ratings: {
-      difficulty: ratingField,
-      workload: ratingField,
+      clarity: ratingField,
       usefulness: ratingField,
       fairness: ratingField,
-      overall: ratingField,
+      engagement: ratingField,
+      effort: ratingField,
+      overall: { type: Number, min: 1, max: 5, default: null },
     },
+    // "Would you recommend this course?" asked directly rather than guessed from the score.
+    recommend: { type: Boolean, default: null },
     text: { type: String, default: '', maxlength: 2000 },
     recommendations: {
       takeBefore: [{ type: Schema.Types.ObjectId, ref: 'Course' }],
@@ -26,9 +37,16 @@ const reviewSchema = new Schema(
     helpfulCount: { type: Number, default: 0 },
     status: { type: String, enum: ['published', 'held', 'hidden'], default: 'published', index: true },
     flagReason: { type: String, default: '' },
+    autoFlags: { type: [autoFlagSchema], default: [] },
+    // Matches a moderator already approved, so editing the post later does not hold it again for them.
+    approvedMatches: { type: [String], default: [] },
   },
   { timestamps: true },
 );
+reviewSchema.pre('validate', function setOverall() {
+  if (this.ratings) this.ratings.overall = overallOf(this.ratings);
+});
+
 reviewSchema.index({ userId: 1, courseId: 1, semester: 1 }, { unique: true, partialFilterExpression: { userId: { $type: 'objectId' } } });
 reviewSchema.index({ courseId: 1, status: 1, helpfulCount: -1 });
 reviewSchema.index({ text: 'text' });

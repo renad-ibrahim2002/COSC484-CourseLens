@@ -2,6 +2,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { Card, FileBadge, Meter } from '../../components/ui';
 import ReviewCard from '../../components/ReviewCard';
 import { TYPE_LABELS } from '../../lib/format';
+import RatingBreakdown from '../../components/RatingBreakdown';
 
 function Distribution({ dist }) {
   const max = Math.max(1, ...dist);
@@ -51,10 +52,8 @@ export default function Overview() {
         <Card className="grid gap-8 p-5 sm:p-6 md:grid-cols-[1fr_220px]">
           <div className="flex flex-col gap-3">
             <h2 className="font-sans text-[17px] font-bold">Rating breakdown</h2>
-            <Meter label="Difficulty" value={s.averages.difficulty} labelWidth="w-[118px] sm:w-[160px]" barClass="flex-1 sm:flex-none sm:w-[160px]" />
-            <Meter label="Workload" value={s.averages.workload} labelWidth="w-[118px] sm:w-[160px]" barClass="flex-1 sm:flex-none sm:w-[160px]" />
-            <Meter label="Usefulness" value={s.averages.usefulness} labelWidth="w-[118px] sm:w-[160px]" barClass="flex-1 sm:flex-none sm:w-[160px]" />
-            <Meter label="Assessment fairness" value={s.averages.fairness} labelWidth="w-[118px] sm:w-[160px]" barClass="flex-1 sm:flex-none sm:w-[160px]" />
+            <p className="-mt-1 text-[13px] text-muted">The overall score is the average of these four.</p>
+            <RatingBreakdown averages={s.averages} labelWidth="w-[118px] sm:w-[160px]" barClass="flex-1 sm:flex-none sm:w-[160px]" />
           </div>
           <Distribution dist={s.distribution} />
         </Card>

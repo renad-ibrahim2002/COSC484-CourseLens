@@ -10,7 +10,7 @@ const { reviewOut, resourceOut, courseOut } = require('../services/serializers')
 const { viewerFlags } = require('../services/viewer');
 const { recalculateCourse, midtermSummary, combosFor } = require('../services/ratings');
 const { checkText } = require('../services/contentCheck');
-const { autoReport, closeReportsFor } = require('../services/moderation');
+const { applyCheck, syncAutoReport, closeReportsFor } = require('../services/moderation');
 const { isValidSemester, termOf, recentSemesters, semesterIndex } = require('../utils/semesters');
 const { authorLabelFor } = require('../utils/labels');
 
@@ -135,7 +135,8 @@ router.get(
     const { semester: sem, stars, sort = 'helpful', q, page = 1, limit = 3 } = req.validQuery;
     const filter = { courseId: course._id, status: 'published' };
     if (sem && sem !== 'all') filter.semester = sem;
-    if (stars) filter['ratings.overall'] = stars;
+    // Review scores are averages (e.g. 3.75), so "4 stars" means a score that rounds to 4.
+    if (stars) filter['ratings.overall'] = { $gte: stars - 0.5, ...(stars < 5 ? { $lt: stars + 0.5 } : {}) };
     if (q) filter.$text = { $search: q };
     const order = {
       helpful: { helpfulCount: -1, createdAt: -1 },
@@ -174,7 +175,9 @@ const recommendationList = z.array(objectId).max(5).default([]);
 const reviewBody = z
   .object({
     semester,
-    ratings: z.object({ difficulty: rating, workload: rating, usefulness: rating, fairness: rating, overall: rating }),
+    // See utils/ratingCriteria.js. The overall score is calculated, so it is not sent.
+    ratings: z.object({ clarity: rating, usefulness: rating, fairness: rating, engagement: rating, effort: rating }),
+    recommend: z.boolean({ message: 'Say whether you would recommend this course' }),
     text: z.string().trim().max(2000, 'Reviews can be up to 2000 characters').default(''),
     recommendations: z
       .object({ takeBefore: recommendationList, takeTogether: recommendationList, avoidTogether: recommendationList })
@@ -213,20 +216,20 @@ router.post(
     if (exists) {
       throw new HttpError(409, `You already reviewed this course for ${req.body.semester}. Edit it from My reviews.`);
     }
-    const check = checkText(req.body.text);
-    const review = await Review.create({
+    const review = new Review({
       courseId: course._id,
       universityId: course.universityId,
       userId: req.user._id,
       authorLabel: await authorLabel(req.user),
       semester: req.body.semester,
       ratings: req.body.ratings,
+      recommend: req.body.recommend,
       text: req.body.text,
       recommendations: await cleanRecommendations(course, req.body.recommendations),
-      status: check.flagged ? 'held' : 'published',
-      flagReason: check.flagged ? check.message : '',
     });
-    if (check.flagged) await autoReport({ targetType: 'review', target: review, reason: check.reason });
+    const check = applyCheck(review, checkText(req.body.text));
+    await review.save();
+    await syncAutoReport('review', review, check);
     await recalculateCourse(course._id);
     res.status(201).json({ review: reviewOut(review.toObject(), { viewer: req.user }), held: check.flagged, message: check.message });
   }),
@@ -305,18 +308,17 @@ router.post(
     if (req.body.assessment === 'final' && !finalOpen(req.body.semester)) {
       throw new HttpError(400, 'Final ratings open after final exams (week 15)');
     }
-    const check = checkText(req.body.comment);
     try {
-      const doc = await MidtermRating.create({
+      const doc = new MidtermRating({
         ...req.body,
         courseId: course._id,
         universityId: course.universityId,
         userId: req.user._id,
         authorLabel: await authorLabel(req.user),
-        status: check.flagged ? 'held' : 'published',
-        flagReason: check.flagged ? check.message : '',
       });
-      if (check.flagged) await autoReport({ targetType: 'midterm', target: doc, reason: check.reason });
+      const check = applyCheck(doc, checkText(req.body.comment));
+      await doc.save();
+      await syncAutoReport('midterm', doc, check);
       res.status(201).json({ id: String(doc._id), held: check.flagged, message: check.message });
     } catch (e) {
       if (e.code === 11000) {
@@ -369,19 +371,16 @@ reviews.patch(
       });
       if (clash) throw new HttpError(409, `You already reviewed this course for ${req.body.semester}`);
     }
-    const check = checkText(req.body.text);
     Object.assign(review, {
       semester: req.body.semester,
       ratings: req.body.ratings,
+      recommend: req.body.recommend,
       text: req.body.text,
       recommendations: await cleanRecommendations(course, req.body.recommendations),
     });
-    if (review.status !== 'hidden') {
-      review.status = check.flagged ? 'held' : 'published';
-      review.flagReason = check.flagged ? check.message : '';
-    }
+    const check = applyCheck(review, checkText(req.body.text));
     await review.save();
-    if (check.flagged) await autoReport({ targetType: 'review', target: review, reason: check.reason });
+    await syncAutoReport('review', review, check);
     await recalculateCourse(course._id);
     res.json({ review: reviewOut(review.toObject(), { viewer: req.user }), held: check.flagged, message: check.message });
   }),
@@ -415,13 +414,12 @@ midterms.patch(
     const doc = await MidtermRating.findById(req.params.id);
     if (!doc) throw notFound('Rating');
     if (!isOwner(req.user, doc.userId)) throw forbidden('You can only edit your own ratings');
-    const check = checkText(req.body.comment);
     doc.ratings = req.body.ratings;
     doc.comment = req.body.comment;
-    if (doc.status !== 'hidden') doc.status = check.flagged ? 'held' : 'published';
+    const check = applyCheck(doc, checkText(req.body.comment));
     await doc.save();
-    if (check.flagged) await autoReport({ targetType: 'midterm', target: doc, reason: check.reason });
-    res.json({ ok: true, held: check.flagged });
+    await syncAutoReport('midterm', doc, check);
+    res.json({ ok: true, held: check.flagged, message: check.message });
   }),
 );
 

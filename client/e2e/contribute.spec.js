@@ -10,14 +10,17 @@ test('write, see and delete a course review (UC-05, FR-13)', async ({ page }) =>
   await page.getByRole('link', { name: 'Write a review' }).first().click();
   await page.getByLabel('Semester you took it').selectOption('Spring 2026');
   for (const [label, n] of [
-    ['Difficulty', 3],
-    ['Workload', 3],
+    ['Teaching clarity', 4],
     ['Usefulness', 5],
     ['Assessment fairness', 4],
-    ['Overall', 4],
+    ['Engagement', 3],
+    ['Effort required', 3],
   ]) {
     await page.getByRole('radio', { name: `${label}: ${n}`, exact: true }).click();
   }
+  // The overall score is the average of the four quality criteria (effort is separate).
+  await expect(page.getByText('4.0', { exact: true })).toBeVisible();
+  await page.getByRole('radiogroup', { name: 'Would you recommend this course?' }).getByRole('radio', { name: 'Yes' }).click();
   const text = `Subnetting takes practice; do every Packet Tracer lab. ${Date.now()}`;
   await page.getByLabel(/Your review/).fill(text);
   await page.getByRole('combobox', { name: 'Take before this course' }).fill('COSC 125');
@@ -34,7 +37,7 @@ test('write, see and delete a course review (UC-05, FR-13)', async ({ page }) =>
   await expect(page.getByText('Deleted.')).toBeVisible();
 });
 
-test('a review that names an instructor is held for moderation', async ({ page }) => {
+test('a review that names an instructor waits for moderator approval and says why', async ({ page }) => {
   await login(page, 's071@aubh.edu.bh');
   await openCourse(page, 'CMPE 271');
   await page
@@ -42,13 +45,16 @@ test('a review that names an instructor is held for moderation', async ({ page }
     .first()
     .click();
   await page.getByLabel('Semester you took it').selectOption('Fall 2026');
-  for (const label of ['Difficulty', 'Workload', 'Usefulness', 'Assessment fairness', 'Overall']) {
+  for (const label of ['Teaching clarity', 'Usefulness', 'Assessment fairness', 'Engagement', 'Effort required']) {
     await page.getByRole('radio', { name: `${label}: 3`, exact: true }).click();
   }
+  await page.getByRole('radiogroup', { name: 'Would you recommend this course?' }).getByRole('radio', { name: 'No' }).click();
   await page.getByLabel(/Your review/).fill('Dr. Someone rushes every lecture.');
   await page.getByRole('button', { name: /Submit review|Save changes/ }).click();
   await expect(page).toHaveURL(/\/me\/reviews/);
-  await expect(page.getByText('Held for moderation').first()).toBeVisible();
+  await expect(page.getByText('Waiting for approval').first()).toBeVisible();
+  await expect(page.getByText(/a person's name: “Dr\. Someone”/).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /My reviews.*waiting/ })).toBeVisible();
 });
 
 test('upload a PDF and find it with search and filters (UC-08, UC-09)', async ({ page }) => {

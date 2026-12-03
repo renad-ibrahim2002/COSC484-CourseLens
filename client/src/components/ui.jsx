@@ -281,8 +281,8 @@ export function Segmented({ items, value, onChange, className, size = 'md', labe
 /** Horizontal meter: label, bar, value (rating breakdowns). */
 export function Meter({ label, value, max = 5, labelWidth = 'w-[100px]', barClass = 'w-[170px]', tone = 'brand', className }) {
   const pct = value ? Math.min(100, (value / max) * 100) : 0;
-  const fill = tone === 'success' ? 'bg-success' : tone === 'danger' ? 'bg-danger-ink' : 'bg-brand';
-  const track = tone === 'success' ? 'bg-success-soft' : tone === 'danger' ? 'bg-danger-soft' : 'bg-brand-soft';
+  const fill = { success: 'bg-success', danger: 'bg-danger-ink', neutral: 'bg-muted' }[tone] || 'bg-brand';
+  const track = { success: 'bg-success-soft', danger: 'bg-danger-soft', neutral: 'bg-line' }[tone] || 'bg-brand-soft';
   return (
     <div className={cx('flex items-center gap-3', className)}>
       <span className={cx('shrink-0 text-[15px] leading-[18px] text-ink', labelWidth)}>{label}</span>
@@ -301,13 +301,15 @@ export function Meter({ label, value, max = 5, labelWidth = 'w-[100px]', barClas
   );
 }
 
-/** Five small segments, used for difficulty/workload in the course list. */
-export function Pips({ value, label }) {
+/** Five small segments, used for effort in the course list. */
+export function Pips({ value, label, tone = 'brand' }) {
   const filled = Math.round(value || 0);
+  const on = tone === 'neutral' ? 'bg-muted' : 'bg-brand';
+  const off = tone === 'neutral' ? 'bg-line' : 'bg-brand-soft';
   return (
     <span className="flex gap-1" role="img" aria-label={`${label} ${value ? Number(value).toFixed(1) : 'not rated'} out of 5`}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <span key={i} className={cx('h-2 w-3 rounded-sm', i <= filled ? 'bg-brand' : 'bg-brand-soft')} />
+        <span key={i} className={cx('h-2 w-3 rounded-sm', i <= filled ? on : off)} />
       ))}
     </span>
   );

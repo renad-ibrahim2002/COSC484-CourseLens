@@ -12,7 +12,7 @@ const { resourceOut } = require('../services/serializers');
 const { viewerFlags } = require('../services/viewer');
 const { recalculateCourse } = require('../services/ratings');
 const { checkText } = require('../services/contentCheck');
-const { autoReport, closeReportsFor } = require('../services/moderation');
+const { applyCheck, syncAutoReport, closeReportsFor } = require('../services/moderation');
 const storage = require('../services/storage');
 const { isValidSemester } = require('../utils/semesters');
 const { authorLabelFor, escapeRegex } = require('../utils/labels');
@@ -167,7 +167,6 @@ router.post(
     if (String(course.universityId) !== String(req.user.universityId)) throw forbidden('You can only share resources for your university');
     if (!req.file && !req.body.text) throw new HttpError(400, 'Attach a file or write a text tip');
 
-    const check = checkText(`${req.body.title}\n${req.body.description}\n${req.body.text}`);
     let file;
     if (req.file) {
       const saved = await storage.save(req.file);
@@ -180,7 +179,7 @@ router.post(
       };
     }
     const major = req.user.majorId ? await Major.findById(req.user.majorId, { name: 1 }).lean() : null;
-    const resource = await Resource.create({
+    const resource = new Resource({
       courseId: course._id,
       universityId: course.universityId,
       majorIds: course.majorIds,
@@ -194,11 +193,12 @@ router.post(
       file,
       text: file ? '' : req.body.text,
       courseRating: course.ratingSummary?.averages?.overall || 0,
-      status: check.flagged ? 'hidden' : 'published',
     });
-    if (check.flagged) await autoReport({ targetType: 'resource', target: resource, reason: check.reason });
+    const check = applyCheck(resource, checkText(`${req.body.title}\n${req.body.description}\n${req.body.text || ''}`));
+    await resource.save();
+    await syncAutoReport('resource', resource, check);
     await recalculateCourse(course._id);
-    res.status(201).json({ resource: resourceOut(resource.toObject(), { viewer: req.user }), held: check.flagged });
+    res.status(201).json({ resource: resourceOut(resource.toObject(), { viewer: req.user }), held: check.flagged, message: check.message });
   }),
 );
 
@@ -218,8 +218,12 @@ router.patch(
       tags: [...new Set(req.body.tags)],
     });
     if (!r.file?.format && req.body.text !== undefined) r.text = req.body.text;
+    // Edits are checked too, so clean text cannot later be edited into something unprofessional.
+    const check = applyCheck(r, checkText(`${r.title}\n${r.description}\n${r.text || ''}`));
     await r.save();
-    res.json({ resource: resourceOut(r.toObject(), { viewer: req.user }) });
+    await syncAutoReport('resource', r, check);
+    await recalculateCourse(r.courseId);
+    res.json({ resource: resourceOut(r.toObject(), { viewer: req.user }), held: check.flagged, message: check.message });
   }),
 );
 

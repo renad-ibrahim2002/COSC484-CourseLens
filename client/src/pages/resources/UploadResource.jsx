@@ -170,12 +170,12 @@ export default function UploadResource() {
       qc.invalidateQueries();
       toast(
         res.held
-          ? 'Uploaded. A moderator will check it before it is public.'
+          ? 'Saved, but it is waiting for moderator approval. My uploads shows why.'
           : editId
             ? 'Resource updated.'
             : 'Thanks! Your resource is published.',
       );
-      navigate(`/resources/${res.resource.id}`);
+      navigate(res.held ? '/me/uploads' : `/resources/${res.resource.id}`);
     } catch (err) {
       setProgress(null);
       const fields = err.fieldErrors?.() || {};

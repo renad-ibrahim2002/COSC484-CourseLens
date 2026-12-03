@@ -2,6 +2,9 @@ const { Schema, model } = require('mongoose');
 
 const RESOURCE_TYPES = ['notes', 'study_guide', 'tips', 'formula_sheet', 'other'];
 
+// What the automatic check matched (services/contentCheck.js), shown to the author and to moderators.
+const autoFlagSchema = new Schema({ kind: String, matches: [String] }, { _id: false });
+
 const resourceSchema = new Schema(
   {
     courseId: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
@@ -27,7 +30,11 @@ const resourceSchema = new Schema(
     helpfulCount: { type: Number, default: 0 },
     downloadCount: { type: Number, default: 0 },
     courseRating: { type: Number, default: 0 }, // copy of the course's overall rating, for the rating filter
-    status: { type: String, enum: ['published', 'hidden'], default: 'published', index: true },
+    // held = waiting for a moderator after the automatic check; hidden = a moderator removed it.
+    status: { type: String, enum: ['published', 'held', 'hidden'], default: 'published', index: true },
+    flagReason: { type: String, default: '' },
+    autoFlags: { type: [autoFlagSchema], default: [] },
+    approvedMatches: { type: [String], default: [] },
   },
   { timestamps: true },
 );

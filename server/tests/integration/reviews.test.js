@@ -24,7 +24,8 @@ describe('posting reviews (UC-05, FR-05, FR-07)', () => {
 
     const course = await request(app).get(`/api/courses/${fx.web._id}`);
     expect(course.body.course.ratingSummary.count).toBe(1);
-    expect(course.body.course.ratingSummary.averages.overall).toBe(5);
+    expect(course.body.course.ratingSummary.averages).toMatchObject({ overall: 5, clarity: 5, engagement: 5, effort: 4 });
+    expect(course.body.course.ratingSummary.recommendPct).toBe(100);
     expect(course.body.combos.takeBefore[0]).toMatchObject({ code: 'COSC 330', count: 1 });
     expect(course.body.combos.avoidTogether[0]).toMatchObject({ code: 'COSC 470', count: 1 });
   });
@@ -59,8 +60,11 @@ describe('posting reviews (UC-05, FR-05, FR-07)', () => {
   });
 
   test.each([
-    ['rating above 5', goodReview({ ratings: { difficulty: 6, workload: 5, usefulness: 5, fairness: 4, overall: 5 } })],
-    ['decimal rating', goodReview({ ratings: { difficulty: 3.5, workload: 5, usefulness: 5, fairness: 4, overall: 5 } })],
+    ['rating above 5', goodReview({ ratings: { clarity: 6, usefulness: 5, fairness: 5, engagement: 5, effort: 4 } })],
+    ['decimal rating', goodReview({ ratings: { clarity: 3.5, usefulness: 5, fairness: 5, engagement: 5, effort: 4 } })],
+    ['missing criterion', goodReview({ ratings: { clarity: 4, usefulness: 5, fairness: 5, effort: 4 } })],
+    ['old criteria', goodReview({ ratings: { difficulty: 4, workload: 5, usefulness: 5, fairness: 4, overall: 5 } })],
+    ['no recommend answer', goodReview({ recommend: undefined })],
     ['future semester', goodReview({ semester: 'Fall 2031' })],
     ['invalid semester', goodReview({ semester: 'Fall 2025<script>' })],
     ['text too long', goodReview({ text: 'a'.repeat(2001) })],
@@ -83,7 +87,7 @@ describe('posting reviews (UC-05, FR-05, FR-07)', () => {
     expect(res.body.held).toBe(true);
     expect((await request(app).get(`/api/courses/${fx.web._id}/reviews`)).body.total).toBe(0);
     const report = await M.Report.findOne({ targetId: res.body.review.id });
-    expect(report).toMatchObject({ reason: 'names_instructor', reporterId: null, status: 'open' });
+    expect(report).toMatchObject({ reason: 'names_person', reporterId: null, status: 'open' });
   });
 });
 
@@ -99,7 +103,7 @@ describe('editing and deleting own content (FR-13)', () => {
 
     const edited = await owner
       .patch(`/api/reviews/${id}`)
-      .send(goodReview({ ratings: { difficulty: 2, workload: 2, usefulness: 2, fairness: 2, overall: 2 } }));
+      .send(goodReview({ ratings: { clarity: 2, usefulness: 2, fairness: 2, engagement: 2, effort: 5 } }));
     expect(edited.status).toBe(200);
     expect((await request(app).get(`/api/courses/${fx.web._id}`)).body.course.ratingSummary.averages.overall).toBe(2);
 

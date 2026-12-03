@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Trash2, Upload } from 'lucide-react';
 import { del, get } from '../../api/client';
 import { Button, Card, EmptyState, FileBadge, IconButton, LoadingBlock, Modal, PageTitle } from '../../components/ui';
+import HeldNotice from '../../components/HeldNotice';
 import ProfileLayout, { StatusPill } from './ProfileLayout';
 import { useToast } from '../../components/Toast';
 import { TYPE_LABELS } from '../../lib/format';
@@ -52,6 +53,22 @@ export default function MyUploads() {
         ))}
       </div>
       {!data && <LoadingBlock />}
+      {data?.resources
+        .filter((r) => r.status !== 'published')
+        .map((r) => (
+          <div key={r.id} className="flex flex-col gap-1.5">
+            <p className="text-sm font-semibold">
+              {r.title} <span className="font-normal text-muted">· {r.course?.code}</span>
+            </p>
+            <HeldNotice
+              status={r.status}
+              flagReason={r.flagReason}
+              autoFlags={r.autoFlags}
+              kind="resource"
+              editTo={`/resources/${r.id}/edit`}
+            />
+          </div>
+        ))}
       {data && !data.resources.length && (
         <EmptyState
           icon={Upload}

@@ -4,6 +4,7 @@ import { ThumbsUp, Flag, Bookmark } from 'lucide-react';
 import { Avatar, Button, Pill, ScoreChip, Tag, cx } from './ui';
 import ReportModal from './ReportModal';
 import { useInteractions } from '../lib/useInteractions';
+import { QUALITY, effortLabel } from '../lib/ratings';
 
 const majorInitials = (label = '') =>
   label
@@ -38,10 +39,13 @@ export default function ReviewCard({ review, className }) {
         <ScoreChip value={r.ratings.overall} />
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <Tag>Difficulty {r.ratings.difficulty}</Tag>
-        <Tag>Workload {r.ratings.workload}</Tag>
-        <Tag>Usefulness {r.ratings.usefulness}</Tag>
-        <Tag>Fairness {r.ratings.fairness}</Tag>
+        {QUALITY.filter((c) => r.ratings[c.key]).map((c) => (
+          <Tag key={c.key}>
+            {c.short} {r.ratings[c.key]}
+          </Tag>
+        ))}
+        {r.ratings.effort && <Tag>Effort: {effortLabel(r.ratings.effort)}</Tag>}
+        {typeof r.recommend === 'boolean' && <Tag>{r.recommend ? 'Recommends it' : 'Does not recommend it'}</Tag>}
       </div>
       {r.text && (
         <p className="text-[15px] leading-6 text-ink">

@@ -76,8 +76,9 @@ export default function RateMidterm() {
       const r = await post(`/courses/${id}/midterms`, { assessment, semester: mid.data.current, section, ratings, comment });
       qc.invalidateQueries({ queryKey: ['midterms', id] });
       qc.invalidateQueries({ queryKey: ['course', id] });
-      toast(r.held ? 'Saved. A moderator will check your comment first.' : 'Thanks! Your rating is in.');
-      navigate(`/courses/${id}/midterms`);
+      qc.invalidateQueries({ queryKey: ['me-summary'] });
+      toast(r.held ? 'Saved, but your comment is waiting for moderator approval. My reviews shows why.' : 'Thanks! Your rating is in.');
+      navigate(r.held ? '/me/reviews?tab=midterms' : `/courses/${id}/midterms`);
     } catch (err) {
       setError(err.message);
     } finally {

@@ -13,6 +13,9 @@ const { connect } = require('../db');
 const M = require('../models');
 const storage = require('../services/storage');
 const { recalculateCourse } = require('../services/ratings');
+const { overallOf } = require('../utils/ratingCriteria');
+const { checkText } = require('../services/contentCheck');
+const { describeFlags } = require('../services/moderation');
 const { termOf } = require('../utils/semesters');
 const { makePdf, makeDocx, makePng } = require('./files');
 const { UNIVERSITIES } = require('./catalog');
@@ -148,9 +151,32 @@ async function seed({ keepConnection = false } = {}) {
 
   /* ---------- Reviews ---------- */
   // Replaces any generated review with the same (user, course, semester) key.
-  const placeReview = async (doc) => {
+  /**
+   * The sample data below is written as each student's difficulty, workload, usefulness, fairness and
+   * overall impression. This turns it into the current criteria (utils/ratingCriteria.js): effort combines
+   * difficulty and workload, and clarity and engagement are set so the four quality criteria average to the
+   * intended overall score.
+   */
+  const toCriteria = ({ difficulty, workload, usefulness, fairness, overall }) => {
+    const clamp = (v) => Math.min(5, Math.max(1, Math.round(v)));
+    const rest = 4 * overall - usefulness - fairness; // clarity + engagement
+    const ratings = {
+      clarity: clamp(Math.ceil(rest / 2)),
+      usefulness,
+      fairness,
+      engagement: clamp(Math.floor(rest / 2)),
+      effort: clamp((difficulty + workload) / 2),
+    };
+    return { ratings: { ...ratings, overall: overallOf(ratings) }, recommend: overall >= 4 };
+  };
+  const placeReview = async ({ ratings, ...doc }) => {
     await M.Review.deleteOne({ courseId: doc.courseId, userId: doc.userId, semester: doc.semester });
-    return M.Review.create(doc);
+    // Held samples carry the automatic check's real findings, as they would after posting.
+    if (doc.status === 'held') {
+      const check = checkText(doc.text);
+      Object.assign(doc, { flagReason: check.message, autoFlags: check.flags.map((f) => ({ kind: f.type, matches: f.matches })) });
+    }
+    return M.Review.create({ ...doc, ...toCriteria(ratings) });
   };
   const votesFor = async (targetType, targetId, count, excludeId) => {
     const voters = shuffle([talal, ...reviewers])
@@ -184,13 +210,13 @@ async function seed({ keepConnection = false } = {}) {
         userId: author._id,
         authorLabel: labelOf(author),
         semester,
-        ratings: {
+        ...toCriteria({
           difficulty: crit.difficulty[i],
           workload: crit.workload[i],
           usefulness: crit.usefulness[i],
           fairness: crit.fairness[i],
           overall: overall[i],
-        },
+        }),
         text: GENERIC_TEXTS[i % GENERIC_TEXTS.length],
         recommendations: {
           takeBefore: recIdx('takeBefore', i),
@@ -342,9 +368,8 @@ async function seed({ keepConnection = false } = {}) {
     authorLabel: labelOf(renad),
     semester: 'Fall 2025',
     ratings: { difficulty: 4, workload: 3, usefulness: 3, fairness: 3, overall: 3 },
-    text: 'Proofs take time; budget the weekends before each quiz.',
+    text: 'Proofs take time; Dr. Khalid holds extra office hours before each quiz, so go to them.',
     status: 'held',
-    flagReason: 'A moderator is checking this review because it may mention an instructor.',
     createdAt: ago(255),
   });
 
@@ -374,7 +399,6 @@ async function seed({ keepConnection = false } = {}) {
     ratings: { difficulty: 5, workload: 4, usefulness: 2, fairness: 1, overall: 1 },
     text: 'Dr. [name] marks harshly and never answers emails. Avoid his section if you can; the rest of the course is fine.',
     status: 'held',
-    flagReason: 'Automatic check: this review may name an instructor.',
     createdAt: ago(0, 2),
   });
   const busiAuthor = reviewers.find((u) => majorName.get(String(u.majorId)) === 'Business Administration (Management)');
@@ -662,7 +686,8 @@ async function seed({ keepConnection = false } = {}) {
       createdAt: at,
       ...extra,
     });
-  await report('review', reportedMath, 'names_instructor', 'Automatic check', null, ago(0, 2));
+  await report('review', reportedMath, 'names_person', describeFlags(reportedMath.autoFlags), null, ago(0, 2));
+  await report('review', rMath, 'names_person', describeFlags(rMath.autoFlags), null, ago(0, 1));
   n = 141;
   await report('review', reportedMath, 'names_instructor', 'It is about a person, not the course.', reviewers[20], ago(0, 2));
   await report('review', reportedMath, 'names_instructor', '', reviewers[21], ago(0, 3));

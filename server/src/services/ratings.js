@@ -1,34 +1,50 @@
 const mongoose = require('mongoose');
 const { Review, Course, Resource, MidtermRating } = require('../models');
 
-const CRITERIA = ['difficulty', 'workload', 'usefulness', 'fairness', 'overall'];
-const round1 = (n) => Math.round(n * 10) / 10;
+const { ALL, overallOf, round1 } = require('../utils/ratingCriteria');
 
-/** Pure calculation, unit-tested: averages per criterion, 1-5 star distribution, % recommend. */
+const CRITERIA = [...ALL, 'overall'];
+
+/**
+ * Pure calculation, unit-tested. Averages each criterion over the reviews that gave it, the
+ * overall score (average of each review's quality score), the 1-5 distribution of review scores
+ * and the share of students who said they would recommend the course.
+ */
 function summarize(reviews) {
   const count = reviews.length;
   const sums = Object.fromEntries(CRITERIA.map((c) => [c, 0]));
+  const counts = Object.fromEntries(CRITERIA.map((c) => [c, 0]));
   const distribution = [0, 0, 0, 0, 0];
   const semesters = new Set();
-  let recommend = 0;
+  let recommendYes = 0;
+  let recommendAnswered = 0;
   for (const r of reviews) {
-    for (const c of CRITERIA) sums[c] += r.ratings[c];
-    distribution[Math.min(5, Math.max(1, Math.round(r.ratings.overall))) - 1] += 1;
-    if (r.ratings.overall >= 4) recommend += 1;
+    const ratings = { ...r.ratings, overall: r.ratings.overall ?? overallOf(r.ratings) };
+    for (const c of CRITERIA) {
+      if (typeof ratings[c] === 'number') {
+        sums[c] += ratings[c];
+        counts[c] += 1;
+      }
+    }
+    if (typeof ratings.overall === 'number') distribution[Math.min(5, Math.max(1, Math.round(ratings.overall))) - 1] += 1;
+    if (typeof r.recommend === 'boolean') {
+      recommendAnswered += 1;
+      if (r.recommend) recommendYes += 1;
+    }
     if (r.semester) semesters.add(r.semester);
   }
-  const averages = Object.fromEntries(CRITERIA.map((c) => [c, count ? round1(sums[c] / count) : 0]));
+  const averages = Object.fromEntries(CRITERIA.map((c) => [c, counts[c] ? round1(sums[c] / counts[c]) : 0]));
   return {
     count,
     averages,
     distribution,
-    recommendPct: count ? Math.round((recommend / count) * 100) : 0,
+    recommendPct: recommendAnswered ? Math.round((recommendYes / recommendAnswered) * 100) : 0,
     semesters: semesters.size,
   };
 }
 
 async function recalculateCourse(courseId) {
-  const reviews = await Review.find({ courseId, status: 'published' }, { ratings: 1, semester: 1 }).lean();
+  const reviews = await Review.find({ courseId, status: 'published' }, { ratings: 1, recommend: 1, semester: 1 }).lean();
   const ratingSummary = summarize(reviews);
   const resourceCount = await Resource.countDocuments({ courseId, status: 'published' });
   await Course.updateOne({ _id: courseId }, { ratingSummary, resourceCount });

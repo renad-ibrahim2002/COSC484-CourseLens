@@ -24,6 +24,7 @@ function reviewOut(r, { viewer, flags, courseCodes = new Map(), course } = {}) {
     authorLabel: r.authorLabel,
     semester: r.semester,
     ratings: r.ratings,
+    recommend: r.recommend ?? null,
     text,
     truncated,
     recommendations: { takeBefore: recs('takeBefore'), takeTogether: recs('takeTogether'), avoidTogether: recs('avoidTogether') },
