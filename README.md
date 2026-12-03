@@ -86,7 +86,7 @@ The demo accounts, reviews, mid-semester ratings and resources belong to AUBH. T
 | Database | MongoDB + Mongoose | Reviews with nested ratings and recommendation lists fit documents; text and compound indexes for search |
 | Auth | JWT in httpOnly cookies, bcrypt | Stateless API (scales horizontally), passwords never stored in plain text |
 | Validation & security | Zod, express-mongo-sanitize, Helmet, CORS, express-rate-limit | Input validation, NoSQL-injection protection, secure headers, brute-force protection |
-| Files / email | Cloudinary (optional); nodemailer (Gmail SMTP) or Resend | Private file storage with signed URLs; verification codes and reset emails through a retrying outbox |
+| Files / email | Cloudinary (optional); Brevo API, nodemailer (Gmail SMTP) or Resend | Private file storage with signed URLs; verification codes and reset emails through a retrying outbox |
 | Testing | Jest, Supertest, mongodb-memory-server, Vitest, React Testing Library, Playwright, axe-core | Unit, integration, end-to-end and accessibility tests |
 | DevOps | GitHub Actions, Vercel (client), Render (API), MongoDB Atlas | CI on every pull request, automatic deploys |
 
@@ -104,7 +104,7 @@ Three-tier client–server architecture. The browser only talks to the REST API;
       │                Zod validation → sanitisation → rate limits
       ├──► MongoDB (Mongoose models, indexes, denormalised rating summaries)
       ├──► File storage (Cloudinary private assets, or local disk) via signed, expiring URLs
-      └──► Email outbox ──► Gmail SMTP or Resend (console in development)
+      └──► Email outbox ──► Brevo API, Gmail SMTP or Resend (console in development)
 ```
 
 Key design decisions:
@@ -200,7 +200,7 @@ Mapped to the OWASP Top 10:
 ## Testing and quality
 
 ```bash
-npm --prefix server test          # Jest + Supertest against an in-memory MongoDB (125 tests)
+npm --prefix server test          # Jest + Supertest against an in-memory MongoDB (130 tests)
 npm --prefix client test          # Vitest + React Testing Library (15 tests)
 npm --prefix client run e2e       # Playwright: user flows + axe accessibility (20 tests); needs the seeded API running
 npm run lint                      # ESLint (both packages)
@@ -222,9 +222,9 @@ Audit results (Lighthouse, axe, responsive checks) are recorded in [docs/QUALITY
 Live at **https://courselens-gamma.vercel.app** (frontend), with the API on Render.
 
 1. **MongoDB Atlas** – create a free M0 cluster, a database user with read/write on one database, and allow Render's outbound IPs (or `0.0.0.0/0` for the free tier). Copy the connection string.
-2. **Render (API)** – *New → Blueprint* and select this repository; `render.yaml` creates `courselens-api` from `/server`. Enter `MONGODB_URI` and `RESEND_API_KEY` (and optionally `MAIL_FROM`, `CLOUDINARY_URL`). JWT secrets are generated automatically. The demo data is loaded automatically on first start (see step 6).
+2. **Render (API)** – *New → Blueprint* and select this repository; `render.yaml` creates `courselens-api` from `/server`. Enter `MONGODB_URI`, `BREVO_API_KEY` and `MAIL_FROM` (and optionally `CLOUDINARY_URL`). JWT secrets are generated automatically. The demo data is loaded automatically on first start (see step 6).
 3. **Vercel (client)** – import the repository with **Root Directory `client`**. If your Render URL differs from `https://courselens-api.onrender.com`, update the `/api` rewrite in `client/vercel.json`. Set `CLIENT_URL` on Render to the final Vercel URL.
-4. **Email** – Render's free plan blocks outbound SMTP (ports 25, 465 and 587), so `render.yaml` sets `MAIL_TRANSPORT=resend`: verify a sending domain in Resend, then set `RESEND_API_KEY` and `MAIL_FROM` in Render's environment settings. On a paid instance you can use Gmail instead: set `SMTP_USER` and `SMTP_PASS` there and remove `MAIL_TRANSPORT`. Secrets live only in the host's environment settings, never in the repository or logs. Without a configured sender, sign-up returns `503 EMAIL_DISABLED`.
+4. **Email** – Render's free plan blocks outbound SMTP (ports 25, 465 and 587), so `render.yaml` sets `MAIL_TRANSPORT=brevo`, which sends over Brevo's HTTPS API (free, 300 emails a day, no domain needed). Create a free Brevo account, add and verify a sender address (Senders, domains & dedicated IPs → Senders), create an API key (SMTP & API → API keys), then in Render's environment settings set `BREVO_API_KEY` and `MAIL_FROM` (for example `CourseLens <you@gmail.com>`, using the verified sender). Brevo shows its own sending address for free email senders such as Gmail, so ask testers to check their spam folder the first time. Alternatives: Resend with a domain you own (`MAIL_TRANSPORT=resend`, `RESEND_API_KEY`), or Gmail SMTP on a paid Render instance (`SMTP_USER`, `SMTP_PASS`, no `MAIL_TRANSPORT`). Secrets live only in the host's environment settings, never in the repository or logs. Without a configured sender, sign-up returns `503 EMAIL_DISABLED`.
 5. **Files** – in production uploads are stored in MongoDB GridFS by default, so they survive Render restarts (its free disk is wiped). Set `CLOUDINARY_URL` to use Cloudinary instead.
 6. **First start** – with `SEED_IF_EMPTY=true` (set in `render.yaml`) the API loads the four-university catalog and the demo data the first time it starts on an empty database, and never again once data exists.
 

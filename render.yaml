@@ -33,10 +33,13 @@ services:
         generateValue: true
       - key: CLIENT_URL
         value: https://courselens-gamma.vercel.app
-      # Email. Render's free plan blocks SMTP ports (25, 465, 587), so production sends through Resend's HTTPS API.
-      # On a paid instance you can use Gmail SMTP instead: set SMTP_USER and SMTP_PASS and remove MAIL_TRANSPORT.
+      # Email. Render's free plan blocks SMTP ports (25, 465, 587), so production sends through Brevo's HTTPS API
+      # (free, 300 emails a day, no domain needed). MAIL_FROM must be the sender verified in Brevo, e.g.
+      # "CourseLens <you@gmail.com>". On a paid instance you could use Gmail SMTP instead (SMTP_USER / SMTP_PASS).
       - key: MAIL_TRANSPORT
-        value: resend
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: MAIL_FROM

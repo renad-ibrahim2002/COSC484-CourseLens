@@ -1,11 +1,12 @@
 /**
  * Low-level email transports. Picks one from the environment:
  *   smtp    nodemailer over SMTP (defaults to Gmail: smtp.gmail.com:465, TLS)
- *   resend  Resend's HTTPS API (works on hosts that block SMTP ports, such as Render's free plan)
+ *   brevo   Brevo's HTTPS API (free, no domain needed; works on hosts that block SMTP ports, such as Render's free plan)
+ *   resend  Resend's HTTPS API (needs a verified domain to send to other people)
  *   console prints messages to the terminal (local development)
  *   memory  keeps messages in the exported sentMail array (tests)
- * MAIL_TRANSPORT chooses explicitly; otherwise SMTP_USER + SMTP_PASS selects smtp and
- * RESEND_API_KEY selects resend. With none of these, email is disabled.
+ * MAIL_TRANSPORT chooses explicitly; otherwise SMTP_USER + SMTP_PASS selects smtp, BREVO_API_KEY
+ * selects brevo and RESEND_API_KEY selects resend. With none of these, email is disabled.
  */
 const env = require('../config/env');
 
@@ -17,6 +18,7 @@ const memoryControl = { failNext: 0 };
 function transportName() {
   if (env.mailTransport) return env.mailTransport;
   if (env.smtpUser && env.smtpPass) return 'smtp';
+  if (env.brevoApiKey) return 'brevo';
   if (env.resendApiKey) return 'resend';
   return 'none';
 }
@@ -55,6 +57,33 @@ function resendClient() {
   return resend;
 }
 
+/** "CourseLens <me@gmail.com>" -> { name: 'CourseLens', email: 'me@gmail.com' } */
+function parseAddress(value) {
+  const m = String(value).match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  return m ? { name: m[1].replace(/^"|"$/g, '') || env.appName, email: m[2].trim() } : { name: env.appName, email: String(value).trim() };
+}
+
+/** Brevo transactional email API: https://developers.brevo.com/reference/sendtransacemail */
+async function sendWithBrevo({ from, to, subject, text, html }) {
+  if (!env.brevoApiKey) throw new Error('BREVO_API_KEY must be set for MAIL_TRANSPORT=brevo');
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.brevoApiKey, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      sender: parseAddress(from),
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      ...(html ? { htmlContent: html } : {}),
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Brevo ${res.status}: ${body.slice(0, 300)}`);
+  }
+}
+
 /** Sends one message now. Throws on failure so the outbox can retry. */
 async function deliver({ to, subject, text, html }) {
   const name = transportName();
@@ -62,6 +91,9 @@ async function deliver({ to, subject, text, html }) {
   switch (name) {
     case 'smtp':
       await smtpTransport().sendMail({ from, to, subject, text, ...(html ? { html } : {}) });
+      return;
+    case 'brevo':
+      await sendWithBrevo({ from, to, subject, text, html });
       return;
     case 'resend': {
       const { error } = await resendClient().emails.send({ from, to, subject, text, ...(html ? { html } : {}) });
@@ -88,9 +120,11 @@ function isEnabled() {
   const name = transportName();
   if (name === 'smtp') return !!(env.smtpUser && env.smtpPass);
   if (name === 'resend') return !!env.resendApiKey;
+  // Brevo only sends from a sender address verified in the Brevo account, so MAIL_FROM is required.
+  if (name === 'brevo') return !!(env.brevoApiKey && env.mailFrom);
   return name === 'memory' || name === 'console';
 }
 /** Codes may be shown in the API response only for local development with the console transport. */
 const exposesCodes = () => !env.isProd && transportName() === 'console';
 
-module.exports = { deliver, isEnabled, exposesCodes, transportName, sentMail, memoryControl };
+module.exports = { deliver, isEnabled, exposesCodes, transportName, parseAddress, sentMail, memoryControl };

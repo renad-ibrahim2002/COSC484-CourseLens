@@ -42,6 +42,7 @@ const env = {
   smtpPass: (process.env.SMTP_PASS || '').replace(/\s+/g, ''),
   mailFrom: process.env.MAIL_FROM || process.env.EMAIL_FROM || '',
   resendApiKey: process.env.RESEND_API_KEY || '',
+  brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
   // Local development only: new accounts are verified without an email. Ignored in production.
   skipEmailVerification: !isProd && process.env.SKIP_EMAIL_VERIFICATION === 'true',
   verificationHourlyLimit: Number(process.env.VERIFICATION_HOURLY_LIMIT || 5),
