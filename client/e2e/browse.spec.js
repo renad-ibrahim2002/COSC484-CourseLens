@@ -8,7 +8,7 @@ test('a guest finds a course and reads its ratings in three clicks (NFR-04)', as
   await page.getByRole('link', { name: /COSC 101/ }).click(); // 2
   await expect(page.getByRole('heading', { name: 'Introduction to Computing' })).toBeVisible();
   await expect(page.getByLabel('Overall rating')).toContainText('/ 5');
-  await expect(page.getByRole('meter', { name: 'Difficulty' }).first()).toBeVisible();
+  await expect(page.getByRole('meter', { name: 'Teaching clarity' }).first()).toBeVisible();
 });
 
 test('guests see review previews and must log in to download', async ({ page }) => {
