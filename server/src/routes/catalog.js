@@ -159,6 +159,7 @@ const SORTS = {
   difficulty: { 'ratingSummary.averages.difficulty': 1, code: 1 },
   workload: { 'ratingSummary.averages.workload': 1, code: 1 },
 };
+const ASCENDING_SCALES = ['difficulty', 'workload'];
 
 // Courses of a major (2.4)
 router.get(
@@ -185,11 +186,20 @@ router.get(
     if (level && level !== 'all') filter.level = Number(level);
     const [total, courses] = await Promise.all([
       Course.countDocuments(filter),
-      Course.find(filter)
-        .sort(SORTS[sort])
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean(),
+      ASCENDING_SCALES.includes(sort)
+        ? // Unrated courses have an average of 0; list them after the rated ones, not as the "easiest".
+          Course.aggregate([
+            { $match: filter },
+            { $addFields: { _unrated: { $cond: [{ $gt: [`$ratingSummary.averages.${sort}`, 0] }, 0, 1] } } },
+            { $sort: { _unrated: 1, ...SORTS[sort] } },
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
+          ])
+        : Course.find(filter)
+            .sort(SORTS[sort])
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .lean(),
     ]);
     res.json({ courses: courses.map(courseOut), total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   }),

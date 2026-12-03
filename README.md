@@ -200,7 +200,7 @@ Mapped to the OWASP Top 10:
 ## Testing and quality
 
 ```bash
-npm --prefix server test          # Jest + Supertest against an in-memory MongoDB (133 tests)
+npm --prefix server test          # Jest + Supertest against an in-memory MongoDB (134 tests)
 npm --prefix client test          # Vitest + React Testing Library (15 tests)
 npm --prefix client run e2e       # Playwright: user flows + axe accessibility (20 tests); needs the seeded API running
 npm run lint                      # ESLint (both packages)

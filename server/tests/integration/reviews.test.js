@@ -173,3 +173,13 @@ describe('mid-semester ratings (UC-06, FR-06)', () => {
     expect((await request(app).get(`/api/courses/${fx.web._id}`)).body.course.ratingSummary.count).toBe(0);
   });
 });
+
+describe('sorting a major by difficulty or workload', () => {
+  test('lists the easiest rated course first and unrated courses last', async () => {
+    await M.Course.updateOne({ _id: fx.web._id }, { 'ratingSummary.count': 2, 'ratingSummary.averages.difficulty': 4.5 });
+    await M.Course.updateOne({ _id: fx.se._id }, { 'ratingSummary.count': 3, 'ratingSummary.averages.difficulty': 2 });
+    const res = await request(app).get(`/api/majors/${fx.cs._id}/courses`).query({ sort: 'difficulty' });
+    expect(res.status).toBe(200);
+    expect(res.body.courses.map((c) => c.code)).toEqual(['COSC 470', 'COSC 484', 'COSC 330']);
+  });
+});
