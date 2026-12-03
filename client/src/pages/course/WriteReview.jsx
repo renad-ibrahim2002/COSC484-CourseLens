@@ -19,9 +19,9 @@ import CourseTagInput from '../../components/CourseTagInput';
 import SideNote from '../../components/SideNote';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/Toast';
-import { EFFORT, QUALITY, effortLabel, overallOf } from '../../lib/ratings';
+import { DESCRIPTIVE, QUALITY, difficultyLabel, overallOf, workloadLabel } from '../../lib/ratings';
 
-const CRITERIA = [...QUALITY, EFFORT];
+const CRITERIA = [...QUALITY, ...DESCRIPTIVE];
 const PLAN = [
   ['takeBefore', 'Take before this course', 'text-brand-ink', 'brand'],
   ['takeTogether', 'Pairs well in the same semester', 'text-success-ink', 'success'],
@@ -209,15 +209,16 @@ export default function WriteReview() {
               {QUALITY.map(RatingRow)}
             </Card>
             <Card as="fieldset" className="flex flex-col gap-4 p-5">
-              <legend className="sr-only">Effort required</legend>
+              <legend className="sr-only">Difficulty and workload</legend>
               <div>
-                <p className="text-[15px] font-bold">How much effort did it take?</p>
+                <p className="text-[15px] font-bold">How hard was it, and how much time did it take?</p>
                 <p className="text-[13px] text-muted">
-                  Not part of the score: a heavy course is not a worse course. It helps students balance their semester.
-                  {form.ratings.effort ? ` You chose: ${effortLabel(form.ratings.effort)}.` : ''}
+                  Not part of the score: a hard or heavy course is not a worse course. This helps students balance their semester.
+                  {form.ratings.difficulty ? ` Difficulty: ${difficultyLabel(form.ratings.difficulty)}.` : ''}
+                  {form.ratings.workload ? ` Workload: ${workloadLabel(form.ratings.workload)}.` : ''}
                 </p>
               </div>
-              {RatingRow(EFFORT)}
+              {DESCRIPTIVE.map(RatingRow)}
             </Card>
             <Card as="fieldset" className="flex flex-col gap-3 p-5" data-error={!!errors.recommend}>
               <legend className="sr-only">Would you recommend this course?</legend>
@@ -303,7 +304,7 @@ export default function WriteReview() {
         <SideNote
           title="Posting guidelines"
           points={[
-            'Rate the course content, effort and assessments, not people.',
+            'Rate the course content, difficulty, workload and assessments, not people.',
             'One review per course per semester; edit or delete it later from My reviews.',
             'No names, profanity, insults or contact details. Reviews with them wait for a moderator before they are public.',
             'Be specific: future students plan their semester around this.',

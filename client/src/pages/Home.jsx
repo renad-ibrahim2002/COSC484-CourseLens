@@ -13,7 +13,7 @@ const FEATURES = [
   [
     Star,
     'Course ratings',
-    'Teaching clarity, usefulness, assessment fairness and engagement, plus the effort it takes, from students who finished it.',
+    'Hands-on practice, usefulness, assessment fairness and engagement, plus how hard it is and how much time it takes, from students who finished it.',
   ],
   [Activity, 'Mid-semester ratings', 'Quick mid-term and final ratings from this semester, so you see how a course feels right now.'],
   [LayoutDashboard, 'Course combos', 'See what to take first, what pairs well, and which courses to keep apart.'],

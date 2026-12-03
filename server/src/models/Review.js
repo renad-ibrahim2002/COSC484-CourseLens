@@ -3,7 +3,7 @@ const { Schema, model } = require('mongoose');
 const { overallOf } = require('../utils/ratingCriteria');
 
 // New reviews must give every criterion (checked by the API); reviews written before the
-// rating redesign may lack clarity and engagement, so the schema allows null.
+// rating redesign may lack some criteria, so the schema allows null.
 const ratingField = { type: Number, min: 1, max: 5, default: null };
 
 // What the automatic check matched (services/contentCheck.js), shown to the author and to moderators.
@@ -19,11 +19,13 @@ const reviewSchema = new Schema(
     semester: { type: String, required: true },
     // See utils/ratingCriteria.js. overall is calculated (average of the four quality criteria), never entered.
     ratings: {
-      clarity: ratingField,
+      practical: ratingField,
       usefulness: ratingField,
       fairness: ratingField,
       engagement: ratingField,
-      effort: ratingField,
+      // Descriptive, not part of the overall score.
+      difficulty: ratingField,
+      workload: ratingField,
       overall: { type: Number, min: 1, max: 5, default: null },
     },
     // "Would you recommend this course?" asked directly rather than guessed from the score.

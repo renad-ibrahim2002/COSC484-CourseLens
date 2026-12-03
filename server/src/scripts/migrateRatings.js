@@ -1,11 +1,14 @@
 /**
- * One-off, non-destructive migration to the rating criteria in utils/ratingCriteria.js.
- * Converts reviews still using difficulty / workload / usefulness / fairness / overall:
- *   usefulness, fairness   kept as they are
- *   effort                 average of difficulty and workload, rounded
- *   clarity, engagement    left empty (older reviews never asked); the overall score uses the criteria given
- *   recommend              yes if the old overall rating was 4 or 5
- * Then refreshes every affected course's rating summary. Safe to run more than once.
+ * Non-destructive migration to the rating criteria in utils/ratingCriteria.js. Handles reviews in
+ * either earlier format:
+ *   original   difficulty / workload / usefulness / fairness / overall (student-picked)
+ *              -> difficulty, workload, usefulness and fairness kept; practical and engagement left empty;
+ *                 recommend = yes if the old overall rating was 4 or 5
+ *   interim    clarity / usefulness / fairness / engagement / effort
+ *              -> clarity dropped (it depended on the instructor); usefulness, fairness, engagement kept;
+ *                 effort (difficulty and workload combined) kept as both difficulty and workload
+ * The overall score is recalculated from the quality criteria given, then every affected course summary is
+ * refreshed. Safe to run more than once.
  *
  *   npm run migrate:ratings                      (uses MONGODB_URI from server/.env)
  *   MONGODB_URI="mongodb+srv://..." npm run migrate:ratings
@@ -16,27 +19,44 @@ const { Review } = require('../models');
 const { recalculateCourse } = require('../services/ratings');
 const { overallOf } = require('../utils/ratingCriteria');
 
-/** Pure conversion of one review's old ratings, exported for tests. */
-function convertLegacy(old) {
+const num = (v) => (typeof v === 'number' ? v : null);
+
+/** True for reviews not yet in the current format. */
+const isLegacy = (r = {}) => 'clarity' in r || 'effort' in r || (!('practical' in r) && 'difficulty' in r);
+
+/** Pure conversion of one review's ratings, exported for tests. Returns { ratings, recommend? }. */
+function convertLegacy(old = {}) {
+  const interim = 'clarity' in old || 'effort' in old;
   const ratings = {
-    clarity: null,
-    usefulness: old.usefulness ?? null,
-    fairness: old.fairness ?? null,
-    engagement: null,
-    effort: typeof old.difficulty === 'number' && typeof old.workload === 'number' ? Math.round((old.difficulty + old.workload) / 2) : null,
+    practical: num(old.practical),
+    usefulness: num(old.usefulness),
+    fairness: num(old.fairness),
+    engagement: num(old.engagement),
+    difficulty: interim ? num(old.effort) : num(old.difficulty),
+    workload: interim ? num(old.effort) : num(old.workload),
   };
   ratings.overall = overallOf(ratings);
-  return { ratings, recommend: typeof old.overall === 'number' ? old.overall >= 4 : null };
+  const out = { ratings };
+  if (!interim && typeof old.overall === 'number') out.recommend = old.overall >= 4;
+  return out;
 }
 
 async function migrate() {
-  const legacy = Review.collection.find({ 'ratings.difficulty': { $exists: true } }, { projection: { ratings: 1, courseId: 1 } });
+  const cursor = Review.collection.find(
+    {
+      $or: [{ 'ratings.clarity': { $exists: true } }, { 'ratings.effort': { $exists: true } }, { 'ratings.practical': { $exists: false } }],
+    },
+    { projection: { ratings: 1, courseId: 1, recommend: 1 } },
+  );
   const courses = new Set();
   let converted = 0;
-  for await (const doc of legacy) {
-    const { ratings, recommend } = convertLegacy(doc.ratings || {});
-    // Replacing the whole ratings object also drops the old difficulty and workload fields.
-    await Review.collection.updateOne({ _id: doc._id }, { $set: { ratings, recommend } });
+  for await (const doc of cursor) {
+    if (!isLegacy(doc.ratings)) continue;
+    const { ratings, recommend } = convertLegacy(doc.ratings);
+    // Replacing the whole ratings object also drops fields that are no longer used.
+    const set = { ratings };
+    if (recommend !== undefined && typeof doc.recommend !== 'boolean') set.recommend = recommend;
+    await Review.collection.updateOne({ _id: doc._id }, { $set: set });
     courses.add(String(doc.courseId));
     converted += 1;
   }
@@ -56,4 +76,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { migrate, convertLegacy };
+module.exports = { migrate, convertLegacy, isLegacy };

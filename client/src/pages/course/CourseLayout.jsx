@@ -4,6 +4,7 @@ import { Bookmark } from 'lucide-react';
 import { get } from '../../api/client';
 import { Breadcrumbs, Button, IconButton, Pill, Skeleton, Tabs, ErrorState, cx } from '../../components/ui';
 import { useInteractions } from '../../lib/useInteractions';
+import { difficultyLabel, workloadLabel } from '../../lib/ratings';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useCourse(id) {
@@ -86,6 +87,27 @@ export function CourseHeader({ data }) {
             {s.count} review{s.count === 1 ? '' : 's'} · {s.semesters} semester{s.semesters === 1 ? '' : 's'}
             {s.count ? ` · ${s.recommendPct}% would recommend` : ''}
           </span>
+          {s.count > 0 && (s.averages.difficulty > 0 || s.averages.workload > 0) && (
+            <dl
+              className="mt-2 grid grid-cols-2 gap-3 border-t border-white/15 pt-3 text-[13px]"
+              aria-label="Difficulty and workload, not part of the score"
+            >
+              <div>
+                <dt className="text-[#c9cdd6]">Difficulty</dt>
+                <dd className="font-semibold">
+                  {difficultyLabel(s.averages.difficulty)}{' '}
+                  <span className="font-normal text-[#c9cdd6]">({s.averages.difficulty.toFixed(1)})</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#c9cdd6]">Workload</dt>
+                <dd className="font-semibold">
+                  {workloadLabel(s.averages.workload)}{' '}
+                  <span className="font-normal text-[#c9cdd6]">({s.averages.workload.toFixed(1)})</span>
+                </dd>
+              </div>
+            </dl>
+          )}
         </div>
       </div>
     </div>

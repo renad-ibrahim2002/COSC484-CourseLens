@@ -176,7 +176,14 @@ const reviewBody = z
   .object({
     semester,
     // See utils/ratingCriteria.js. The overall score is calculated, so it is not sent.
-    ratings: z.object({ clarity: rating, usefulness: rating, fairness: rating, engagement: rating, effort: rating }),
+    ratings: z.object({
+      practical: rating,
+      usefulness: rating,
+      fairness: rating,
+      engagement: rating,
+      difficulty: rating,
+      workload: rating,
+    }),
     recommend: z.boolean({ message: 'Say whether you would recommend this course' }),
     text: z.string().trim().max(2000, 'Reviews can be up to 2000 characters').default(''),
     recommendations: z

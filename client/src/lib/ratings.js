@@ -1,16 +1,17 @@
 /**
- * End-of-course rating criteria (mirrors server/src/utils/ratingCriteria.js).
- * The four quality criteria are all "higher is better" and their average is the overall score.
- * Effort is shown separately: it is not good or bad, so it is not part of the score.
+ * End-of-course rating criteria (mirrors server/src/utils/ratingCriteria.js). All of them are about the
+ * course itself, not whoever teaches it. The four quality criteria are "higher is better" and their
+ * average is the overall score. Difficulty and workload are shown separately: harder or heavier is not
+ * worse, so they are not part of the score.
  */
 export const QUALITY = [
   {
-    key: 'clarity',
-    label: 'Teaching clarity',
-    short: 'Clarity',
-    help: 'How clearly the course is explained and organised: lectures, materials, structure',
-    low: 'Confusing',
-    high: 'Very clear',
+    key: 'practical',
+    label: 'Hands-on practice',
+    short: 'Practice',
+    help: 'How much practical work the course builds in: labs, projects, exercises, case studies',
+    low: 'None',
+    high: 'A lot',
   },
   {
     key: 'usefulness',
@@ -24,7 +25,7 @@ export const QUALITY = [
     key: 'fairness',
     label: 'Assessment fairness',
     short: 'Fairness',
-    help: 'Exams and assignments match what was taught, and grading is transparent',
+    help: 'Exams and assignments match the course content, and grading is transparent',
     low: 'Unfair',
     high: 'Very fair',
   },
@@ -32,20 +33,31 @@ export const QUALITY = [
     key: 'engagement',
     label: 'Engagement',
     short: 'Engagement',
-    help: 'How interesting the course is and how well it keeps your attention',
+    help: 'How interesting the subject and its material are',
     low: 'Dull',
     high: 'Very engaging',
   },
 ];
 
-export const EFFORT = {
-  key: 'effort',
-  label: 'Effort required',
-  short: 'Effort',
-  help: 'How hard and time-consuming the course is, together: difficulty plus weekly workload',
-  low: 'Light',
-  high: 'Heavy',
+export const DIFFICULTY = {
+  key: 'difficulty',
+  label: 'Difficulty',
+  short: 'Difficulty',
+  help: 'How hard the material is to understand and master',
+  low: 'Easy',
+  high: 'Very hard',
 };
+
+export const WORKLOAD = {
+  key: 'workload',
+  label: 'Workload',
+  short: 'Workload',
+  help: 'How much time it takes outside class each week',
+  low: 'Light',
+  high: 'Very heavy',
+};
+
+export const DESCRIPTIVE = [DIFFICULTY, WORKLOAD];
 
 const round1 = (n) => Math.round(n * 10) / 10;
 
@@ -55,12 +67,11 @@ export function overallOf(ratings = {}) {
   return given.length ? round1(given.reduce((a, b) => a + b, 0) / given.length) : null;
 }
 
-/** 1-5 effort as words: 1.4 -> "Light", 4.2 -> "Heavy". */
-export function effortLabel(v) {
+const bucket = (v, words) => {
   if (!v) return '–';
-  if (v < 1.5) return 'Very light';
-  if (v < 2.5) return 'Light';
-  if (v < 3.5) return 'Moderate';
-  if (v < 4.5) return 'Heavy';
-  return 'Very heavy';
-}
+  return words[Math.min(4, Math.max(0, Math.round(v) - 1))];
+};
+/** 1-5 difficulty as words: 1.4 -> "Very easy", 4.2 -> "Hard". */
+export const difficultyLabel = (v) => bucket(v, ['Very easy', 'Easy', 'Moderate', 'Hard', 'Very hard']);
+/** 1-5 workload as words: 2.2 -> "Light", 4.6 -> "Very heavy". */
+export const workloadLabel = (v) => bucket(v, ['Very light', 'Light', 'Moderate', 'Heavy', 'Very heavy']);

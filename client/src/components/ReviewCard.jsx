@@ -4,7 +4,7 @@ import { ThumbsUp, Flag, Bookmark } from 'lucide-react';
 import { Avatar, Button, Pill, ScoreChip, Tag, cx } from './ui';
 import ReportModal from './ReportModal';
 import { useInteractions } from '../lib/useInteractions';
-import { QUALITY, effortLabel } from '../lib/ratings';
+import { QUALITY, difficultyLabel, workloadLabel } from '../lib/ratings';
 
 const majorInitials = (label = '') =>
   label
@@ -44,7 +44,8 @@ export default function ReviewCard({ review, className }) {
             {c.short} {r.ratings[c.key]}
           </Tag>
         ))}
-        {r.ratings.effort && <Tag>Effort: {effortLabel(r.ratings.effort)}</Tag>}
+        {r.ratings.difficulty && <Tag>Difficulty: {difficultyLabel(r.ratings.difficulty)}</Tag>}
+        {r.ratings.workload && <Tag>Workload: {workloadLabel(r.ratings.workload)}</Tag>}
         {typeof r.recommend === 'boolean' && <Tag>{r.recommend ? 'Recommends it' : 'Does not recommend it'}</Tag>}
       </div>
       {r.text && (

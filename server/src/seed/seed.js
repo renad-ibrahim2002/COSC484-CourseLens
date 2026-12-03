@@ -153,19 +153,20 @@ async function seed({ keepConnection = false } = {}) {
   // Replaces any generated review with the same (user, course, semester) key.
   /**
    * The sample data below is written as each student's difficulty, workload, usefulness, fairness and
-   * overall impression. This turns it into the current criteria (utils/ratingCriteria.js): effort combines
-   * difficulty and workload, and clarity and engagement are set so the four quality criteria average to the
-   * intended overall score.
+   * overall impression. This turns it into the current criteria (utils/ratingCriteria.js): difficulty and
+   * workload are kept as they are, and hands-on practice and engagement are set so the four quality criteria
+   * average to the intended overall score.
    */
   const toCriteria = ({ difficulty, workload, usefulness, fairness, overall }) => {
     const clamp = (v) => Math.min(5, Math.max(1, Math.round(v)));
-    const rest = 4 * overall - usefulness - fairness; // clarity + engagement
+    const rest = 4 * overall - usefulness - fairness; // practical + engagement
     const ratings = {
-      clarity: clamp(Math.ceil(rest / 2)),
+      practical: clamp(Math.ceil(rest / 2)),
       usefulness,
       fairness,
       engagement: clamp(Math.floor(rest / 2)),
-      effort: clamp((difficulty + workload) / 2),
+      difficulty,
+      workload,
     };
     return { ratings: { ...ratings, overall: overallOf(ratings) }, recommend: overall >= 4 };
   };

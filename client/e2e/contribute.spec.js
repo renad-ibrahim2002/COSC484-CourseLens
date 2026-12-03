@@ -10,15 +10,16 @@ test('write, see and delete a course review (UC-05, FR-13)', async ({ page }) =>
   await page.getByRole('link', { name: 'Write a review' }).first().click();
   await page.getByLabel('Semester you took it').selectOption('Spring 2026');
   for (const [label, n] of [
-    ['Teaching clarity', 4],
+    ['Hands-on practice', 4],
     ['Usefulness', 5],
     ['Assessment fairness', 4],
     ['Engagement', 3],
-    ['Effort required', 3],
+    ['Difficulty', 4],
+    ['Workload', 3],
   ]) {
     await page.getByRole('radio', { name: `${label}: ${n}`, exact: true }).click();
   }
-  // The overall score is the average of the four quality criteria (effort is separate).
+  // The overall score is the average of the four quality criteria (difficulty and workload are separate).
   await expect(page.getByText('4.0', { exact: true })).toBeVisible();
   await page.getByRole('radiogroup', { name: 'Would you recommend this course?' }).getByRole('radio', { name: 'Yes' }).click();
   const text = `Subnetting takes practice; do every Packet Tracer lab. ${Date.now()}`;
@@ -45,7 +46,7 @@ test('a review that names an instructor waits for moderator approval and says wh
     .first()
     .click();
   await page.getByLabel('Semester you took it').selectOption('Fall 2026');
-  for (const label of ['Teaching clarity', 'Usefulness', 'Assessment fairness', 'Engagement', 'Effort required']) {
+  for (const label of ['Hands-on practice', 'Usefulness', 'Assessment fairness', 'Engagement', 'Difficulty', 'Workload']) {
     await page.getByRole('radio', { name: `${label}: 3`, exact: true }).click();
   }
   await page.getByRole('radiogroup', { name: 'Would you recommend this course?' }).getByRole('radio', { name: 'No' }).click();

@@ -301,7 +301,7 @@ export function Meter({ label, value, max = 5, labelWidth = 'w-[100px]', barClas
   );
 }
 
-/** Five small segments, used for effort in the course list. */
+/** Five small segments, used for difficulty and workload in the course list. */
 export function Pips({ value, label, tone = 'brand' }) {
   const filled = Math.round(value || 0);
   const on = tone === 'neutral' ? 'bg-muted' : 'bg-brand';

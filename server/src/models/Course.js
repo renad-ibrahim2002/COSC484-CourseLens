@@ -3,13 +3,14 @@ const { Schema, model } = require('mongoose');
 const averagesSchema = new Schema(
   {
     // Quality criteria (higher is better) and their average, the overall score.
-    clarity: { type: Number, default: 0 },
+    practical: { type: Number, default: 0 },
     usefulness: { type: Number, default: 0 },
     fairness: { type: Number, default: 0 },
     engagement: { type: Number, default: 0 },
     overall: { type: Number, default: 0 },
-    // Shown separately; not part of the overall score (1 = light, 5 = heavy).
-    effort: { type: Number, default: 0 },
+    // Shown separately; not part of the overall score (1 = easy / light, 5 = very hard / very heavy).
+    difficulty: { type: Number, default: 0 },
+    workload: { type: Number, default: 0 },
   },
   { _id: false },
 );
