@@ -38,7 +38,14 @@ export default function Login() {
     <AuthLayout>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
         <AuthTabs value="login" />
-        <AuthHeading title="Welcome back" sub="Log in with your university email." />
+        <AuthHeading
+          title="Welcome back"
+          sub={
+            params.get('next')
+              ? 'Log in to continue. You will go straight back to the page you were on.'
+              : 'Log in with your university email.'
+          }
+        />
         {error && (
           <Alert tone="danger" icon={Flag}>
             {error.message}
