@@ -227,10 +227,20 @@ export function Breadcrumbs({ items }) {
   );
 }
 
-/** Underlined tabs (course page, bookmarks, moderation). Renders links or buttons. */
+/**
+ * Underlined tabs (course page, bookmarks, moderation). Links that change the page are navigation
+ * (aria-current="page"); buttons that filter a list are a toggle group (aria-pressed). Neither uses
+ * role="tab", which would need a matching role="tabpanel" for each tab (W3C / ARIA rule).
+ */
 export function Tabs({ items, value, onChange, className, label }) {
+  const isNav = items.some((t) => t.to);
+  const Wrapper = isNav ? 'nav' : 'div';
   return (
-    <div role="tablist" aria-label={label} className={cx('flex gap-1 overflow-x-auto border-b border-line', className)}>
+    <Wrapper
+      {...(isNav ? {} : { role: 'group' })}
+      aria-label={label}
+      className={cx('flex gap-1 overflow-x-auto border-b border-line', className)}
+    >
       {items.map((t) => {
         const active = t.value === value;
         const cls = cx(
@@ -238,16 +248,16 @@ export function Tabs({ items, value, onChange, className, label }) {
           active ? 'border-brand font-semibold text-ink' : 'border-transparent text-muted hover:text-ink',
         );
         return t.to ? (
-          <Link key={t.value} to={t.to} role="tab" aria-selected={active} className={cls} replace={t.replace}>
+          <Link key={t.value} to={t.to} aria-current={active ? 'page' : undefined} className={cls} replace={t.replace}>
             {t.label}
           </Link>
         ) : (
-          <button key={t.value} type="button" role="tab" aria-selected={active} className={cls} onClick={() => onChange(t.value)}>
+          <button key={t.value} type="button" aria-pressed={active} className={cls} onClick={() => onChange(t.value)}>
             {t.label}
           </button>
         );
       })}
-    </div>
+    </Wrapper>
   );
 }
 
@@ -359,6 +369,7 @@ export function FileBadge({ kind, size = 'md' }) {
         size === 'lg' ? 'size-[52px] text-[11px]' : size === 'sm' ? 'size-8 text-[10px]' : 'size-10 text-[11px]',
         cls,
       )}
+      role="img"
       aria-label={`${label} file`}
     >
       {label}

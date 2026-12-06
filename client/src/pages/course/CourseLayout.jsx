@@ -77,7 +77,7 @@ export function CourseHeader({ data }) {
             </IconButton>
           </div>
         </div>
-        <div className="flex shrink-0 flex-col gap-1 rounded-2xl bg-dark px-6 py-5 text-white lg:w-[280px]" aria-label="Overall rating">
+        <div className="flex shrink-0 flex-col gap-1 rounded-2xl bg-dark px-6 py-5 text-white lg:w-[280px]" role="group" aria-label="Overall rating">
           <span className="eyebrow text-[11px] text-[#c9cdd6]">Overall rating</span>
           <span className="flex items-baseline gap-2">
             <span className="font-display text-[56px] leading-[1.05] font-bold">{s.count ? s.averages.overall.toFixed(1) : '–'}</span>

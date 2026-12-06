@@ -45,8 +45,24 @@ Manual checks: keyboard-only navigation through every form (skip link, visible f
 
 Every page was screenshotted at 1280 px and compared side by side with its hi-fi Figma frame (29 frames). Adjustments made during the comparison: heading font optical sizing (headings were wider than in Figma), meter row height, review/resource detail column widths, guidance cards aligned with the page titles, sidebar padding, PDF preview height, active state for the report queue item.
 
-## Still to run for the final report
+## Final audit on the live site (6 Dec 2026)
 
-- W3C HTML validator on the rendered pages (paste the page source from DevTools → Elements) and CSS validator on `dist/assets/*.css`.
-- WAVE browser extension on the deployed site.
-- Lighthouse on the deployed URL (scores on Vercel/Render will differ from local runs, especially the API cold start on Render's free tier).
+Lighthouse through PageSpeed Insights on https://courselens-gamma.vercel.app:
+
+| Page | Device | Performance | Accessibility | Best practices | SEO |
+| --- | --- | --- | --- | --- | --- |
+| Home `/` | Desktop | 100 | 100 | 100 | 100 |
+| Course page `/courses/:id` | Desktop | 100 | 100 | 100 | 100 |
+| Course page `/courses/:id` | Mobile | 99 | 100 | 100 | 100 |
+| Resource library `/resources` | Desktop | 100 | 100 | 100 | 100 |
+
+W3C Nu Html Checker: the served HTML has no errors or warnings. The rendered pages (DOM pasted into the checker) had four ARIA errors, now fixed:
+
+| Error | Fix |
+| --- | --- |
+| `role="combobox"` / `aria-expanded` not allowed on `input type="search"` (header search) | `type="text"` with `inputMode="search"` (`Header.jsx`) |
+| `aria-label` on a plain `span` (file-type badges) | `role="img"` (`ui.jsx`) |
+| `aria-label` on a plain `div` (overall rating box) | `role="group"` (`CourseLayout.jsx`) |
+| `role="tab"` without a matching `role="tabpanel"` (course tabs) | Route tabs are a `<nav>` of links with `aria-current="page"`; filter tabs are buttons with `aria-pressed` (`ui.jsx`) |
+
+Cross-browser: checked in Chrome and Microsoft Edge on Windows; no differences found.

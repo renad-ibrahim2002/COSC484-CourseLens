@@ -62,7 +62,9 @@ function SearchBox({ className, onDone }) {
       >
         <Search className="size-[18px] shrink-0 text-ink" aria-hidden />
         <input
-          type="search"
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
