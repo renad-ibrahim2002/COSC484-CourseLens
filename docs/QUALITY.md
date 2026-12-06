@@ -29,7 +29,7 @@ Manual checks: keyboard-only navigation through every form (skip link, visible f
 - **Fixed:** at 360 px the course "Rating breakdown" bars overflowed their card (fixed 160 px label + bar). Bars now flex on small screens.
 - **Fixed:** the "My uploads" table squeezed titles on phones; it now scrolls horizontally inside its card.
 - Playwright runs the browsing tests on a Pixel 7 mobile profile as well as desktop Chrome.
-- Still to do before the demo: manual pass in Firefox, Safari (macOS/iOS) and Edge (NFR-06).
+- Final cross-browser pass on the live site (6 Dec 2026): Google Chrome and Microsoft Edge on Windows, no differences found (NFR-06).
 
 ## Functional bugs caught by testing
 
@@ -40,6 +40,7 @@ Manual checks: keyboard-only navigation through every form (skip link, visible f
 | Jest | Instructor detection missed "Professor [name]" (capitalised title) | Case-insensitive title matching (`contentCheck.js`) |
 | Browser console | `/auth/me` returned 401 for guests, logging an error on every page (Lighthouse best-practices) | Returns `{ user: null }` for guests and renews expired access tokens from the refresh cookie |
 | Playwright | Login rate limit (20 / 15 min) blocked repeated local test runs | Strict limits in production only; 20× higher in development |
+| Usability test (live site) | A guest who clicked Download or Write a review landed on a log-in page that only said "Welcome back", with no reason given | The log-in page now says "Log in to continue. You will go straight back to the page you were on." when opened from a protected action (`Login.jsx`) |
 
 ## Visual fidelity
 

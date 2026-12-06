@@ -2,7 +2,14 @@
 
 **Know the course before you register.** CourseLens lets university students rate and discuss **courses, not instructors**: end-of-course reviews, mid-semester ratings, course-combination advice ("take before", "pairs well", "avoid together") and a searchable library of student notes, study guides, tips and formula sheets. It launches with four universities in Bahrain: the American University of Bahrain, the University of Bahrain, Bahrain Polytechnic and Ahlia University.
 
-COSC 484 / 484L Web Engineering project by **Renad Ibrahim (A00848)** and **Talal AlHamer (A01163)**.
+COSC 484 / 484L Web Engineering project by **Renad Ibrahim (A00848)** and **Talal AlHamer (A01163)**. Instructor: Husain Hameed, American University of Bahrain.
+
+| | |
+| --- | --- |
+| Live site | https://courselens-gamma.vercel.app |
+| API health check | https://courselens-api.onrender.com/api/health (the free Render instance sleeps when idle; the first request can take about 50 seconds) |
+| Repository | https://github.com/renad-ibrahim2002/COSC484-CourseLens |
+| Demo log-in | `student2@aubh.edu.bh` / `CourseLens1` (see [Demo accounts](#demo-accounts)) |
 
 ---
 
@@ -175,16 +182,16 @@ courselens/
 
 | ID | Non-functional requirement | How it is met |
 | --- | --- | --- |
-| NFR-01 Performance | Denormalised summaries, indexes, paginated lists, code-split routes, lazy pdf.js. Lighthouse performance 90–100 (see [docs/QUALITY.md](docs/QUALITY.md)). |
+| NFR-01 Performance | Denormalised summaries, indexes, paginated lists, code-split routes, lazy pdf.js. Lighthouse on the live site (6 Dec 2026): performance 99–100 on the home, course and resource pages (see [docs/QUALITY.md](docs/QUALITY.md)). |
 | NFR-02 Security | bcrypt (12 rounds), role and ownership checks on every protected route, Zod validation, sanitisation, secrets in env vars, HTTPS-only cookies in production. See [Security](#security). |
 | NFR-03 Privacy | Public API never returns review authors; instructors are not stored as entities. Tested in `reviews.test.js`. |
 | NFR-04 Usability | Home → "Show courses" → course = 2 clicks to ratings. Tested in `e2e/browse.spec.js`. |
 | NFR-05 Accessibility | WCAG 2.1 AA: semantic landmarks, labelled controls, focus rings, skip link, ARIA for meters, radios and tabs. axe finds no serious issues on 27 pages; Lighthouse accessibility 100. |
-| NFR-06 Compatibility | Responsive from 360 px (mobile menu, stacked layouts, scrollable tables); e2e also runs on a Pixel 7 profile. |
+| NFR-06 Compatibility | Responsive from 360 px (mobile menu, stacked layouts, scrollable tables); e2e also runs on a Pixel 7 profile. Tested on the live site in Google Chrome and Microsoft Edge with no differences. |
 | NFR-07 Reliability | Health check endpoint for Render, graceful shutdown, Atlas daily backups. |
 | NFR-08 Scalability | Stateless API (JWT), so more instances can be added; indexes on all hot filters. |
 | NFR-09 Maintainability | ESLint + Prettier, CI on every PR, this README. |
-| NFR-10 Standards | Valid semantic HTML5, `lang`, `meta description`, `robots.txt`. |
+| NFR-10 Standards | Valid semantic HTML5, `lang`, `meta description`, `robots.txt`. W3C Nu Html Checker: 0 errors on the served HTML and on the rendered course and resource pages. |
 
 ## Security
 
@@ -213,7 +220,17 @@ npm run lint                      # ESLint (both packages)
 | End-to-end | register → enter code → signed in; unverified log-in → asked to verify before posting; lockout message; access control; 2-click course discovery (desktop and mobile); write and delete a review with the new criteria; held review shows why it is waiting; upload and find a PDF with filters; moderator decision appears in the log |
 | Accessibility | axe-core (WCAG 2.1 A/AA) on guest, student, moderator and admin pages |
 
-Audit results (Lighthouse, axe, responsive checks) are recorded in [docs/QUALITY.md](docs/QUALITY.md).
+Final audit on the live site (6 Dec 2026):
+
+| Check | Result |
+| --- | --- |
+| Lighthouse (PageSpeed Insights) | Home, course page and resource library: 100 / 100 / 100 / 100 on desktop; course page 99 / 100 / 100 / 100 on mobile |
+| W3C Nu Html Checker | 0 errors on the served HTML and on the rendered course and resource pages, after fixing four ARIA errors (search combobox, file badges, rating box, course tabs) |
+| axe-core | 0 critical or serious WCAG 2.1 A/AA violations on 27 pages |
+| Browsers | Google Chrome and Microsoft Edge (Windows): same layout and behaviour |
+| Usability | 5 timed tasks on the live site as a first-time guest: all passed within the 3-click target; one fix (the log-in page now says why a guest was sent there) |
+
+Full audit history, including the problems found and fixed, is in [docs/QUALITY.md](docs/QUALITY.md).
 
 > **Note for local test runs:** `mongodb-memory-server` downloads a MongoDB binary on first run. If your network blocks that, point it at an installed `mongod` with `MONGOMS_SYSTEM_BINARY=/path/to/mongod`.
 
